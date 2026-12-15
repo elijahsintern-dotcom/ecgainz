@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECGainz</title>
+<meta name="claude:search" content="ECGainz is a proof-of-concept ECG training app. Learners do workouts of blinded 12-lead ECG cases, including normal and borderline ECGs: type findings (with suggestions), answer next-step questions, and get instant tiered feedback where critical misses and critical over-calls fail the case. A review tab tracks accuracy by topic; a mock editor shows cardiologist review of answer keys.">
+<style>
+/* ECGainz v0.4 · light theme only. ECG on standard pink paper with a black trace. */
+:root{color-scheme:light;--bg:#f6f5f1;--card:#ffffff;--ink:#17181a;--mute:#5f5f63;--line:#e2dfd6;--red:#c8102e;--ok:#1d7a45;--part:#a86b00;--paper:#fff0ee;--g1:#f5c4bf;--g5:#e48a83;--trace:#000000;--blue:#1f5fbf}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.ghost{background:none}
+a{color:var(--blue)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.muted{color:var(--mute)}.small{font-size:14px}
+.tag{display:inline-block;font:600 12px/1 Barlow,sans-serif;padding:4px 7px;border-radius:6px;border:1px solid currentColor;white-space:nowrap}
+.tC{color:var(--red)}.tI{color:var(--blue)}.tM{color:var(--mute)}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:#17181a;color:#f6f5f1}
+header .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand svg{width:64px;height:36px;flex:none}
+.brand h1{margin:0;font-size:34px;line-height:1;font-weight:800}
+.brand h1 span{color:#ff5a6e}
+.brand p{margin:2px 0 0;font-size:13px;opacity:.75}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+nav.tabs button{background:none;border-color:transparent;color:inherit;opacity:.75}
+nav.tabs button[aria-current=true]{opacity:1;border-color:#ff5a6e;color:#fff}
+.snd{background:none;color:inherit;border-color:rgba(255,255,255,.25)}
+@media(max-width:600px){.brand h1{font-size:28px}nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto}nav.tabs button{flex:none;padding:0 12px}.snd{min-height:38px;padding:0 10px;font-size:14px}}
+
+main{padding:24px 0 48px}
+.view[hidden]{display:none}
+.h2{font-size:30px;line-height:1.05;margin:0 0 6px;font-weight:800}
+.lead{margin:0 0 18px;color:var(--mute);max-width:70ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sp{flex:1}
+.start{display:grid;justify-items:start;gap:14px;padding:28px}
+.start .count{font:800 56px/1 "Barlow Condensed",sans-serif;color:var(--red)}
+.start .count span{font-size:24px;color:var(--ink);margin-left:6px}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:50}
+#flash.go{animation:fl .9s ease-out}
+#flash.pass{background:radial-gradient(circle at 50% 40%,rgba(29,122,69,.35),rgba(29,122,69,0) 65%)}
+#flash.part{background:radial-gradient(circle at 50% 40%,rgba(168,107,0,.3),rgba(168,107,0,0) 65%)}
+#flash.fail{box-shadow:inset 0 0 0 10px rgba(200,16,46,.65)}
+@keyframes fl{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+
+.casehead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:10px}
+.casehead .num{font-size:22px;font-weight:800;color:var(--red)}
+.stem{font-size:19px;line-height:1.45;margin:0 0 14px;max-width:80ch}
+.ecg{border:1px solid var(--g5);border-radius:12px;background:var(--paper);overflow:auto}
+.ecg svg{display:block;width:100%;height:auto}
+.ecg.zoom svg{width:1500px;max-width:none}
+.stage{margin-top:16px}
+.entry{display:flex;gap:8px;position:relative}
+.combo{flex:1;position:relative}
+.combo input{width:100%;min-height:48px;border:2px solid var(--line);border-radius:10px;padding:0 14px;font-size:17px;background:var(--bg)}
+.combo input.bad{border-color:var(--red);animation:shake .3s}
+.sugg{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;margin:0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.sugg[hidden]{display:none}
+.sugg li{padding:10px 12px;border-radius:8px;cursor:pointer}
+.sugg li[aria-selected=true],.sugg li:hover{background:color-mix(in srgb,var(--blue) 10%,transparent)}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.msg{min-height:24px;margin:8px 0 0;font-size:15px}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px;padding:0;list-style:none}
+.chips li{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 12px;background:var(--bg)}
+.chips button{min-height:32px;min-width:32px;padding:0;border-radius:999px;border:0;background:none;font-size:18px;line-height:1}
+.dq{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.dq:first-child{border-top:0;margin-top:0;padding-top:0}
+.dq h3{font-size:20px;margin:0 0 8px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer}
+.opt input{margin-top:4px;width:18px;height:18px;flex:none}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.opt.wrong{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
+
+.verdict{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;border-radius:14px;padding:16px 18px;color:#fff;margin-top:16px}
+.verdict.pass{background:var(--ok)}.verdict.part{background:var(--part)}.verdict.fail{background:var(--red)}
+.verdict .big{font:800 34px/1 "Barlow Condensed",sans-serif}
+.verdict .sc{font:800 40px/1 "Barlow Condensed",sans-serif;text-align:right}
+.verdict p{margin:4px 0 0}
+.vicon{width:48px;height:48px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.st{white-space:nowrap;font-weight:600}
+.s-ok{color:var(--ok)}.s-part{color:var(--part)}.s-miss{color:var(--red)}.s-neu{color:var(--mute)}
+.fb{display:grid;gap:16px;margin-top:16px}
+.fb h3{font-size:22px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+.meas{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 0;padding:0;list-style:none;font-size:14px}
+.meas b{font-weight:600}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.verdict{grid-template-columns:auto minmax(0,1fr)}.verdict .sc{grid-column:1/-1;text-align:left}}
+
+.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 56px;gap:10px;align-items:center;padding:7px 0}
+.bar .trk{height:14px;border-radius:7px;background:color-mix(in srgb,var(--mute) 18%,transparent);overflow:hidden}
+.bar .fill{height:100%;border-radius:7px}
+.bar .v{font:700 18px/1 "Barlow Condensed",sans-serif;text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,120px) minmax(0,1fr) 48px}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font:800 32px/1 "Barlow Condensed",sans-serif}
+.kpi span{font-size:13px;color:var(--mute)}
+
+.ed{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px}
+@media(max-width:860px){.ed{grid-template-columns:1fr}}
+.elist{display:flex;flex-direction:column;gap:6px;max-height:80vh;overflow:auto;padding:2px}
+.elist button{flex:none;height:auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:9px 12px;font-weight:500;line-height:1.3;white-space:normal;text-align:left}
+.elist button span,.elist button small{display:block;width:100%}
+.elist button[aria-current=true]{border-color:var(--red)}
+.elist small{color:var(--mute);font-size:13px}
+select.tier{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 6px}
+.addrow{display:flex;gap:8px;margin-top:10px}.addrow input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.status{font-weight:600}
+.sess{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.sess>li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:start;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:12px 16px}
+.sess>li.pass{border-left-color:var(--ok)}.sess>li.part{border-left-color:var(--part)}.sess>li.fail{border-left-color:var(--red)}
+.sess .n{font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--mute)}
+.sess .t{font:700 21px/1.15 "Barlow Condensed",sans-serif}
+.sess .pc{font:800 28px/1 "Barlow Condensed",sans-serif;text-align:right}
+.sess .vd{font-weight:600;font-size:14px}
+.sess details{grid-column:2/-1}
+.sess summary{cursor:pointer;font-size:14px;color:var(--blue)}
+.sess ul.mini{margin:6px 0 0;padding-left:18px;font-size:14px}
+.sess ul.mini li{margin:3px 0}
+@media(max-width:600px){.sess>li{grid-template-columns:minmax(0,1fr) auto}.sess .n{display:none}.sess details{grid-column:1/-1}}
+
+/* ---------- v0.4 layout polish ---------- */
+main.wrap{padding-top:40px;padding-bottom:80px}
+header .wrap{padding-top:14px;padding-bottom:14px}
+nav.tabs{gap:6px}
+.h2{font-size:34px;margin:0 0 8px}
+.lead{margin:0 0 28px;line-height:1.6}
+.card{padding:24px;border-radius:16px;box-shadow:0 1px 2px rgba(23,24,26,.04)}
+.start{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px 32px;padding:32px 36px}
+.start .meta{display:grid;gap:6px}
+.start .count{font-size:64px}
+.start .sub{margin:0;color:var(--mute);max-width:52ch}
+.start button{min-height:52px;padding:0 28px;font-size:17px}
+@media(max-width:600px){.start{grid-template-columns:1fr;padding:24px}.start button{width:100%}}
+.casehead{align-items:center;gap:10px 16px;margin-bottom:16px}
+.pips{display:flex;gap:6px}
+.pips i{width:28px;height:6px;border-radius:3px;background:var(--line)}
+.pips i.done{background:var(--mute)}.pips i.now{background:var(--red)}
+.stem{font-size:19px;line-height:1.55;margin:0 0 20px}
+.ecg{border-radius:14px}
+.stage{margin-top:24px}
+.msg{margin:10px 0 0}
+.chips{margin:14px 0 6px}
+.dq{padding-top:20px;margin-top:20px}
+.dq h3{margin:0 0 12px}
+.opt{padding:12px 14px;margin:8px 0}
+.verdict{margin-top:24px;padding:20px 24px}
+.fb{gap:20px;margin-top:20px}
+.fb h3{margin:0 0 12px}
+th,td{padding:10px 12px}
+.kpis{gap:14px;margin-bottom:20px}
+.kpi{padding:16px 18px}
+.grid2,.ed{gap:20px}
+.sess{gap:12px}
+.sess>li{padding:14px 18px}
+.row.end{margin-top:24px}
+.row.end .pri{min-height:52px;padding:0 28px}
+.msg:empty{min-height:0;margin:0}
+.chips:empty{margin:0}
+.stage .hint{margin:0 0 16px}
+.stage .row{margin-top:20px}
+.casehead{flex-wrap:nowrap}
+@media(max-width:600px){.pips i{width:16px}.casehead .num{font-size:20px}}
+
+/* ================= v0.5 identity: "ward + printout" ================= */
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{--bg:#e8ecea;--card:#ffffff;--ink:#15181b;--mute:#5a6268;--line:#cdd3d0;--red:#d11f3a;--ok:#0e7c55;--part:#a86a00;--paper:#fff2f0;--g1:#f6cbc6;--g5:#e7928b;--blue:#1f5fbf;
+  --wide:"Archivo",system-ui,sans-serif}
+body{font:400 17px/1.55 var(--wide);font-stretch:100%;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.num,.h2{font-family:var(--wide);font-stretch:125%;letter-spacing:-.005em}
+button{font-stretch:100%;font-weight:600;border-radius:8px;border-color:var(--line)}
+.pri{background:var(--red);border-color:var(--red)}
+.pri:hover{background:#b8182f}
+/* header: light sheet, calibration-pulse mark */
+header{background:var(--card);color:var(--ink);border-bottom:1px solid var(--line)}
+header .wrap{padding-top:10px;padding-bottom:10px}
+.brand svg{width:54px;height:30px}
+.brand h1{font-size:24px;font-weight:800;font-stretch:125%}
+.brand h1 span{color:var(--red)}
+.brand p{font-size:12px;opacity:1;color:var(--mute)}
+nav.tabs button{color:var(--mute);opacity:1;border:0;border-radius:0;min-height:44px;padding:0 12px;box-shadow:inset 0 -2px 0 transparent}
+nav.tabs button[aria-current=true]{color:var(--ink);border:0;box-shadow:inset 0 -3px 0 var(--red)}
+.snd{color:var(--mute);border-color:var(--line)}
+main.wrap{padding-top:44px;padding-bottom:88px}
+.wrap{max-width:1120px}
+.h2{font-size:40px;line-height:1.05;font-weight:800;margin:0 0 10px}
+.lead{font-size:17px;max-width:62ch}
+.card{border-radius:6px;border-color:var(--line);box-shadow:none;padding:24px}
+/* start */
+.start{border:0;border-radius:0;background:none;padding:0;grid-template-columns:1fr;gap:28px;justify-items:stretch}
+.start .strip{display:block;width:100%;height:120px;overflow:hidden;background:var(--paper);border-top:1px solid var(--g5);border-bottom:1px solid var(--g5);
+  background-image:linear-gradient(var(--g5) 1px,transparent 1px),linear-gradient(90deg,var(--g5) 1px,transparent 1px),linear-gradient(var(--g1) 1px,transparent 1px),linear-gradient(90deg,var(--g1) 1px,transparent 1px);
+  background-size:40px 40px,40px 40px,8px 8px,8px 8px}
+.start .meta{display:grid;grid-template-columns:auto 1fr auto;align-items:end;gap:8px 28px}
+.start .count{font:800 88px/.85 var(--wide);font-stretch:125%;color:var(--ink)}
+.start .count span{display:block;font-size:17px;font-weight:600;font-stretch:100%;color:var(--mute);margin:10px 0 0}
+.start .sub{font-size:17px;color:var(--ink);max-width:46ch;margin:0}
+@media(max-width:700px){.start .meta{grid-template-columns:1fr}.start .count{font-size:72px}}
+/* case */
+.casehead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;margin-bottom:18px}
+.casehead .num{font-size:17px;font-weight:700;font-stretch:125%;color:var(--ink);white-space:nowrap}
+.casehead .sp{display:none}
+.rstrip{height:34px;width:100%;max-width:440px}
+.rstrip path{fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.stem{font-size:20px;line-height:1.5;max-width:66ch;margin:0 0 22px}
+.ecg{border-radius:2px;border-color:var(--g5)}
+.stage.card{border-radius:6px}
+.combo input{border-radius:6px;background:#fff;border-color:var(--line)}
+.combo input:focus{border-color:var(--ink);outline:0}
+.chips li{background:var(--paper);border-color:var(--g5)}
+.opt{border-radius:6px;background:#fff}
+@media(max-width:700px){
+  main.wrap{padding-top:24px}
+  .h2{font-size:32px}
+  .stem{font-size:18px}
+  #v-workout .ecg{margin:0 calc(-1 * max(4vw,16px));border-left:0;border-right:0;border-radius:0}
+  .casehead{grid-template-columns:auto minmax(0,1fr)}
+  .casehead #zoomB{grid-column:1/-1;justify-self:start;order:3}
+}
+/* feedback: one sheet, verdict as a strong left rule */
+.verdict{background:var(--card)!important;color:var(--ink);border:1px solid var(--line);border-left:10px solid;border-radius:6px;grid-template-columns:minmax(0,1fr) auto}
+.verdict.pass{border-left-color:var(--ok)}.verdict.part{border-left-color:var(--part)}.verdict.fail{border-left-color:var(--red)}
+.verdict .vicon{display:none}
+.verdict .big{font-size:30px;font-stretch:125%}
+.verdict.pass .big,.verdict.pass .sc{color:var(--ok)}.verdict.part .big,.verdict.part .sc{color:var(--part)}.verdict.fail .big,.verdict.fail .sc{color:var(--red)}
+.verdict .sc{font-size:44px;font-stretch:125%}
+.fb{gap:0;background:var(--card);border:1px solid var(--line);border-radius:6px;margin-top:16px}
+.fb>.card{border:0;border-radius:0;border-top:1px solid var(--line)}
+.fb>.card:first-child{border-top:0}
+.fb>.row{padding:24px;border-top:1px solid var(--line);margin:0}
+.fb h3{font-size:22px;font-stretch:125%}
+.tag{border-radius:4px;font-family:var(--wide)}
+th{font-weight:600}
+
+.who{display:flex;align-items:center;gap:8px}
+#whoami{font-weight:700;font-stretch:125%;font-size:15px;padding:6px 10px;border-radius:6px;background:var(--bg)}
+#whoami:empty,body.out #so,body.out #snd{display:none}
+body.out nav.tabs{visibility:hidden}
+.signin{max-width:440px;margin:24px auto 0}
+.siform{display:grid;gap:8px;padding:28px}
+.siform label{font-weight:600;font-size:15px}
+.siform input{min-height:50px;border:1px solid var(--line);border-radius:6px;padding:0 14px;font-size:18px;background:#fff;letter-spacing:.06em}
+.siform input:focus{border-color:var(--ink);outline:0}
+.siform .pri{margin-top:6px;min-height:52px}
+.flag{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.flag textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:6px;padding:12px;background:#fff;font:inherit}
+.roleE .edonly,.roleE button[data-del]{display:none!important}
+.who{margin-left:auto}
+@media(max-width:600px){.who #snd{display:none}.who{order:2}.who button{min-height:38px;padding:0 10px;font-size:14px}.brand{order:1}nav.tabs{order:3}}
+
+.month{font-size:15px;font-stretch:100%;font-weight:600;color:var(--mute);margin:28px 0 10px}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hrow{width:100%;display:grid;grid-template-columns:56px minmax(0,1fr) auto 12px;gap:16px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 18px;min-height:0;font-weight:400}
+.hrow:hover{border-color:var(--ink)}
+.hrow .date{display:grid;justify-items:center;line-height:1}
+.hrow .date small{font-size:13px;color:var(--mute);font-weight:600}
+.hrow .date b{font:800 30px/1.1 var(--wide);font-stretch:125%}
+.hrow .mid{display:grid;gap:4px}
+.hrow .wt{font-weight:700;font-stretch:125%;font-size:17px}
+.hrow .sub{font-size:14px;color:var(--mute)}
+.hrow .pct{font:800 30px/1 var(--wide);font-stretch:125%}
+.hrow .chev{width:10px;height:16px;color:var(--mute)}
+.mstrip{display:block;max-width:300px;width:100%}
+.mstrip path{fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.back{display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 4px;margin:0 0 14px;color:var(--mute)}
+.back svg{width:10px;height:16px}
+.sesshead{margin:0 0 18px}
+.sesshead .mstrip{max-width:420px}
+.kpi b small{font-size:20px;color:var(--mute)}
+.rv-ecg{margin:10px 0}
+.kpi span{display:block;line-height:1.3;margin-top:4px}
+@media(max-width:600px){.hrow{grid-template-columns:44px minmax(0,1fr) auto;gap:12px;padding:12px 14px}.hrow .chev{display:none}.hrow .pct,.hrow .date b{font-size:24px}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi b{font-size:26px}}
+
+.hrow{grid-template-columns:56px minmax(0,1fr) auto 12px;row-gap:6px}
+.hrow .wt .mins{font-weight:400;font-stretch:100%;font-size:14px;color:var(--mute);margin-left:6px}
+.hrow .tally{display:grid;justify-items:end;line-height:1}
+.hrow .tally b{font:800 30px/1 var(--wide);font-stretch:125%}
+.hrow .tally b small{font-size:18px;color:var(--mute)}
+.hrow .tally span{font-size:13px;color:var(--mute);margin-top:4px}
+.hrow .notes{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;font-weight:600}
+.vpill{justify-self:end;display:grid;justify-items:end;gap:2px;font-weight:700;font-size:15px;padding:4px 10px;border-radius:6px;white-space:nowrap}
+.vpill.pass{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.vpill.part{color:var(--part);background:color-mix(in srgb,var(--part) 12%,transparent)}
+.vpill.fail{color:var(--red);background:color-mix(in srgb,var(--red) 9%,transparent)}
+.vpill small{font-size:12px;color:var(--ok)}
+.sess .pc{display:none}
+@media(max-width:600px){.hrow{grid-template-columns:44px minmax(0,1fr) auto}.hrow .notes{grid-column:2/-1}.hrow .tally b{font-size:24px}}
+
+/* ---------- v0.5 build ---------- */
+@media(min-width:901px){header .wrap{flex-wrap:nowrap}nav.tabs button{padding:0 10px}}
+.sticker{display:inline-flex;align-items:center;gap:10px}
+.sticker svg{width:34px;height:34px;flex:none;transform:rotate(-8deg);filter:drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+.sticker.big svg{width:76px;height:76px}
+.sticker .stx{display:grid;line-height:1.15}
+.sticker .stx b{font:800 22px/1.1 var(--wide);font-stretch:125%;color:var(--ok)}
+.sticker .stx small{font-size:14px;color:var(--mute)}
+.shead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 24px}
+.hrow .tally{display:flex;align-items:center;gap:10px}
+.hrow .tally .tl{display:grid;justify-items:end;line-height:1}
+.hrow .tally.sweep b{color:var(--ok)}
+.hrow .tally.sweep b small{color:var(--ok);opacity:.7}
+.streak{display:flex;align-items:center;gap:12px;margin:-12px 0 24px;padding:12px 16px;background:color-mix(in srgb,var(--ok) 9%,#fff);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);border-radius:8px}
+.streak b{color:var(--ok)}
+.exportc{margin-top:20px}
+.edbar{margin:-12px 0 18px}
+.drop{display:grid;justify-items:center;gap:4px;padding:28px;border:2px dashed var(--line);border-radius:8px;cursor:pointer;text-align:center}
+.drop.over{border-color:var(--ink);background:var(--bg)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+#zoomB .mz{display:none}
+@media(max-width:700px){#zoomB .dz{display:none}#zoomB .mz{display:inline}#v-workout .ecg{cursor:zoom-in}}
+.full{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column}
+.full .fbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.full .fbar button{min-width:44px;padding:0 12px;font-size:18px}
+.full .fbar .pri{font-size:16px}
+.full .fwrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+.full .ecg{border:0;border-radius:0;overflow:visible}
+.full .ecg svg{width:100%}
+@media(max-width:600px){.sticker.big svg{width:60px;height:60px}.hrow .tally .sticker svg{width:28px;height:28px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="brand">
+   <svg viewBox="0 0 64 36" aria-hidden="true"><rect x="2" y="6" width="7" height="24" rx="2" fill="#d11f3a"/><rect x="10" y="10" width="5" height="16" rx="2" fill="#15181b"/><rect x="55" y="6" width="7" height="24" rx="2" fill="#d11f3a"/><rect x="49" y="10" width="5" height="16" rx="2" fill="#15181b"/><path d="M15 19h10l3-3 3 3h2l2-13 3 23 2-10h10" fill="none" stroke="#15181b" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+   <div><h1>ECG<span>ainz</span></h1><p>Pilot v0.5</p></div>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+   <button data-v="workout" aria-current="true">Workout</button>
+   <button data-v="review">Review</button>
+   <button data-v="editor">Editor</button>
+   <button data-v="results">Results</button>
+   <button data-v="about">How it works</button>
+  </nav>
+  <div class="who"><span id="whoami"></span><button class="snd" id="snd" aria-pressed="false" title="Sound cues">Sound off</button><button class="ghost" id="so">Sign out</button></div>
+ </div>
+</header>
+<div id="flash" aria-hidden="true"></div>
+
+<main class="wrap">
+<section class="view" id="v-signin" hidden>
+ <div class="signin">
+  <h2 class="h2">Sign in</h2>
+  <p class="lead">Use the code and PIN you were given for the pilot.</p>
+  <form id="sif" class="card siform" autocomplete="off">
+   <label for="sic">Your code</label><input id="sic" placeholder="e.g. P03" autocapitalize="characters" spellcheck="false">
+   <label for="sip">PIN</label><input id="sip" inputmode="numeric" maxlength="4" type="password" placeholder="4 digits">
+   <p class="msg" id="sim" role="status"></p>
+   <button class="pri">Sign in</button>
+  </form>
+ </div>
+</section>
+<section class="view" id="v-workout" aria-live="polite"></section>
+<section class="view" id="v-review" hidden></section>
+<section class="view" id="v-editor" hidden></section>
+<section class="view" id="v-results" hidden></section>
+
+<section class="view" id="v-about" hidden>
+ <h2 class="h2">How it works</h2>
+ <p class="lead">Each workout is a set of ECG cases. For each case you read the ECG, enter your findings, answer a next-step question, then see the answer and your score. At the end you get a review of the session. At most one ECG per workout is normal or borderline, and one turns up every 1 to 4 workouts (provisional rule).</p>
+ <div class="grid2">
+  <div class="card">
+   <h3 style="margin:0 0 8px;font-size:22px">Findings</h3>
+   <div class="scroll"><table>
+    <thead><tr><th>Tier</th><th>Points</th><th>If missed</th><th>If entered but not on the ECG</th></tr></thead>
+    <tbody>
+     <tr><td><span class="tag tC">Critical</span></td><td class="num">10</td><td>Critical miss: case failed</td><td>Normal or borderline ECG: critical miss. Abnormal ECG: −5, case capped at partial.</td></tr>
+     <tr><td><span class="tag tI">Important</span></td><td class="num">4</td><td>Points lost</td><td>Normal or borderline ECG: −4, case capped at partial (e.g. calling incomplete RBBB a complete RBBB). Abnormal ECG: no penalty.</td></tr>
+     <tr><td><span class="tag tM">Minor</span></td><td class="num">+1 bonus</td><td>No penalty</td><td>No penalty</td></tr>
+    </tbody></table></div>
+   <p class="small muted">A close answer (e.g. "STEMI" without the territory) earns half points and avoids the fail.</p>
+   <h3 style="margin:16px 0 8px;font-size:22px">Next-step questions</h3>
+   <div class="scroll"><table>
+    <thead><tr><th>Weight</th><th>Points</th><th>If wrong</th></tr></thead>
+    <tbody><tr><td><span class="tag tC">Critical</span></td><td class="num">10</td><td>Critical miss</td></tr>
+    <tr><td><span class="tag tI">High</span></td><td class="num">6</td><td>Points lost</td></tr>
+    <tr><td><span class="tag tM">Moderate</span></td><td class="num">3</td><td>Points lost</td></tr></tbody></table></div>
+   <p class="small muted">Choosing an unsafe option (e.g. activating the cath lab for a normal ECG) is a critical miss whatever the question's weight. Weights are shown only after you answer.</p>
+   <p class="small muted">Clean case: no critical miss and at least 80%. Partial: no critical miss, but under 80% or an over-call.</p>
+  </div>
+  <div class="card">
+   <h3 style="margin:0 0 8px;font-size:22px">Entering findings</h3>
+   <p>Type a finding. After two letters, up to six standard terms appear; pick one, or press Enter to submit what you typed. Enter every finding you see, including "Normal ECG" when it is normal.</p>
+   <p class="small muted">Typed entries tolerate abbreviations (PVC, LBBB, CHB), UK/US spelling, word order and small typos in longer words. Short abbreviations and paired words (left/right, inferior/anterior, Mobitz I/II, hyper/hypo) must be exact, so a typo can't become a different diagnosis.</p>
+   <h3 style="margin:16px 0 8px;font-size:22px">What comes back</h3>
+   <p>Critical miss: back next workout. Partial: back tomorrow. Clean case: back after 1, 3, 7, 21, then 60 days. New cases are weighted towards your weakest topics.</p>
+   <h3 style="margin:16px 0 8px;font-size:22px">Content</h3>
+   <p class="small">ECGs: PTB-XL v1.0.3 (Wagner et al., <i>Sci Data</i> 2020;7:154), CC BY 4.0, from PhysioNet's open-data mirror. Machine measurements: PTB-XL+ (Strodthoff et al., <i>Sci Data</i> 2023;10:279), CC BY 4.0. Clinical stems are teaching scenarios written for this demo. Findings list adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. All answer keys are drafts pending cardiologist review. Progress is stored only in this browser.</p>
+  </div>
+ </div>
+</section>
+</main>
+
+<script src="matcher.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const D = window.ECGAINZ, M = window.ECGMatcher;
+const IDX = M.build(D.findings);
+const FBY = new Map(D.findings.map(f => [f.id, f]));
+const CBY = new Map(D.cases.map(c => [c.ptb, c]));
+const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
+const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
+const INTERVALS = [0, 1, 3, 7, 21, 60], PER_WORKOUT = 5;
+/* Case mix (provisional, to agree with supervisor): at most NB_MAX normal/borderline ECG per workout,
+   and one appears every NB_GAP[0]-NB_GAP[1] workouts (gap drawn at random after each one). */
+const NB_MAX = 1, NB_GAP = [1, 4];
+const isNB = c => c.kind === "normal" || c.kind === "borderline";
+const TIERNAME = { C: "Critical", I: "Important", M: "Minor" };
+const WNAME = { critical: "Critical", high: "High", moderate: "Moderate" };
+const KEY0 = "ecgainz.pilot.", APPV = "0.5";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const stmt = id => FBY.get(id)?.statement || id;
+
+const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, edits: {}, sound: false, wk: 0, nbNext: 1, sessions: [], flags: {} });
+let S = fresh();
+const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function syncDay() { if (!S.start) S.start = midnight(Date.now()); S.day = Math.max(S.day || 0, Math.round((midnight(Date.now()) - S.start) / 864e5) + (S.dayOff || 0)); }
+function loadState(code) {
+  S = fresh(); try { const x = JSON.parse(localStorage.getItem(KEY0 + code)); if (x) S = Object.assign(S, x); } catch (e) {}
+  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.flags) S.flags = {};
+  syncDay(); save();
+}
+const save = () => { if (!USER) return; try { localStorage.setItem(KEY0 + USER.code, JSON.stringify(S)); } catch (e) {} };
+
+function eff(ptb) {
+  const c = CBY.get(ptb), e = S.edits[ptb];
+  return e ? { ...c, key: e.key, decisions: e.decisions, status: e.status, version: e.version } : { ...c, version: 1 };
+}
+function caseTopic(c) { return c.topic || FBY.get(c.key[0].id).topic; }
+const TOPICS = TOPIC_ORDER.filter(t => D.cases.some(c => caseTopic(c) === t || (!c.topic && c.key.some(k => k.tier !== "M" && FBY.get(k.id).topic === t))));
+
+/* ---------- ECG drawing ---------- */
+const LAY = [["I", "AVR", "V1", "V4"], ["II", "AVL", "V2", "V5"], ["III", "AVF", "V3", "V6"]];
+function path(arr, fs, x0, base) { let p = ""; const dx = 25 / fs; for (let i = 0; i < arr.length; i++) p += (i ? "L" : "M") + (x0 + i * dx).toFixed(2) + " " + (base - arr[i] / 100).toFixed(2); return p; }
+function drawEcg(c, el) {
+  const W = 256, H = 172, OX = 6, cal = b => `M0.5 ${b} H1.5 V${b - 10} H6.5 V${b} H7`; let g = "", t = "";
+  LAY.forEach((row, ri) => { const base = 34 + ri * 40; g += `<path d="${cal(base)}"/>`; row.forEach((ld, ci) => { const x0 = OX + ci * 62.5; g += `<path d="${path(c.seg[ld], c.fs, x0, base)}"/>`; t += `<text x="${x0 + 1.5}" y="${base - 11}">${ld.replace("AV", "aV")}</text>`; if (ci) g += `<path d="M${x0} ${base - 3} V${base + 3}" stroke-width=".35"/>`; }); });
+  g += `<path d="${cal(154)}"/><path d="${path(c.strip, c.fs, OX, 154)}"/>`; t += `<text x="${OX + 1.5}" y="143">II</text>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="12-lead ECG"><defs><pattern id="sm" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0V1H0" fill="none" stroke="var(--g1)" stroke-width=".1"/></pattern><pattern id="lg" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#sm)"/><path d="M5 0V5H0" fill="none" stroke="var(--g5)" stroke-width=".22"/></pattern></defs><rect width="${W}" height="${H}" fill="var(--paper)"/><rect width="${W}" height="${H}" fill="url(#lg)"/><g fill="none" stroke="var(--trace)" stroke-width=".28" stroke-linejoin="round">${g}</g><g fill="var(--trace)" font-size="3.6" font-family="Barlow,sans-serif">${t}</g></svg>`;
+}
+
+/* ---------- sound + flash ---------- */
+let AC = null;
+function tone(seq) { if (!S.sound) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); let t = AC.currentTime; for (const [f, d, type] of seq) { const o = AC.createOscillator(), gn = AC.createGain(); o.type = type || "sine"; o.frequency.value = f; gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(.25, t + .02); gn.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(gn).connect(AC.destination); o.start(t); o.stop(t + d + .02); t += d * .85; } } catch (e) {} }
+function cue(v) {
+  const f = $("flash"); f.className = ""; void f.offsetWidth; f.className = v + " go";
+  if (v === "pass") tone([[660, .12], [990, .22]]); else if (v === "part") tone([[520, .25]]); else tone([[180, .35, "square"]]);
+}
+function setSound() { const b = $("snd"); b.textContent = S.sound ? "Sound on" : "Sound off"; b.setAttribute("aria-pressed", String(S.sound)); }
+$("snd").onclick = () => { S.sound = !S.sound; save(); setSound(); if (S.sound) tone([[880, .1]]); };
+
+/* ---------- scoring ---------- */
+function scoreCase(c, entered, answers) {
+  const nb = c.kind === "normal" || c.kind === "borderline";
+  const items = c.key.map(it => {
+    const full = entered.find(e => it.accept.includes(e)), half = !full && entered.find(e => it.partial.includes(e));
+    const pts = PTS[it.tier], max = it.tier === "M" ? 0 : pts;
+    const got = full ? pts : half ? (it.tier === "M" ? 0 : pts / 2) : 0;
+    return { ...it, st: full ? "ok" : half ? "part" : "miss", by: full || half || null, got, max };
+  });
+  const used = new Set(items.map(i => i.by).filter(Boolean));
+  const keyIds = new Set(c.key.flatMap(i => [...i.accept, ...i.partial]));
+  const extras = entered.filter(e => !used.has(e)).map(e => {
+    const f = FBY.get(e), ok = c.extras_ok.includes(e) || keyIds.has(e);
+    const over = ok ? null : f.tier === "C" ? (nb ? "fail" : "C") : (f.tier === "I" && nb ? "I" : null);
+    return { id: e, over, ok, pen: over === "C" ? OVERCALL.C : over === "I" ? OVERCALL.I : 0 };
+  });
+  const dec = c.decisions.map((d, i) => { const right = answers[i] === d.answer, unsafeChoice = !right && (d.unsafe || []).includes(answers[i]);
+    return { ...d, chosen: answers[i], right, unsafeChoice, got: right ? DPTS[d.weight] : 0, max: DPTS[d.weight] }; });
+  const max = items.reduce((s, i) => s + i.max, 0) + dec.reduce((s, d) => s + d.max, 0);
+  const overs = extras.filter(x => x.over);
+  const earned = items.reduce((s, i) => s + i.got, 0) + dec.reduce((s, d) => s + d.got, 0) - extras.reduce((s, x) => s + x.pen, 0);
+  const pct = max ? Math.max(0, Math.min(1, earned / max)) : 1;
+  const fails = [...items.filter(i => i.tier === "C" && i.st === "miss").map(i => "Missed: " + stmt(i.id)),
+                 ...extras.filter(x => x.over === "fail").map(x => "Over-called: " + stmt(x.id)),
+                 ...dec.filter(d => (d.weight === "critical" && !d.right) || d.unsafeChoice).map(d => (d.unsafeChoice ? "Unsafe choice: " : "Wrong call: ") + d.q)];
+  const verdict = fails.length ? "fail" : (pct >= .8 && !overs.length) ? "pass" : "part";
+  const topics = {};
+  const addT = (t, g, m) => { topics[t] = topics[t] || [0, 0]; topics[t][0] += g; topics[t][1] += m; };
+  items.filter(i => i.tier !== "M").forEach(i => addT(c.topic || FBY.get(i.id).topic, i.got, i.max));
+  dec.forEach(d => addT(caseTopic(c), d.got, d.max));
+  return { items, extras, dec, pct, earned, max, overs, fails, verdict, topics };
+}
+
+/* ---------- spaced repetition ---------- */
+function card(ptb) { return S.cards[ptb] || (S.cards[ptb] = { box: 0, due: null, hist: [] }); }
+function topicMastery() {
+  const T = {}; for (const t of TOPICS) T[t] = [0, 0, 0];
+  for (const cd of Object.values(S.cards)) for (const h of cd.hist.slice(-3)) for (const [t, [g, m]] of Object.entries(h.topics || {})) { if (!T[t]) T[t] = [0, 0, 0]; T[t][0] += g; T[t][1] += m; T[t][2]++; }
+  return T;
+}
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+function planWorkout(n = PER_WORKOUT) {
+  const T = topicMastery(), pct = t => T[t] && T[t][1] ? T[t][0] / T[t][1] : 0.5, r = rng(S.day * 7919 + 17 + Object.keys(S.cards).length + S.wk * 31);
+  const pick = (pool, k) => {
+    if (k <= 0) return [];
+    const seen = c => S.cards[c.ptb]?.hist.length;
+    const due = pool.filter(c => seen(c) && S.cards[c.ptb].due <= S.day).sort((a, b) => card(a.ptb).box - card(b.ptb).box || S.cards[a.ptb].due - S.cards[b.ptb].due);
+    const fresh = pool.filter(c => !seen(c)).map(c => ({ c, k: pct(caseTopic(c)) + r() * .35 })).sort((a, b) => a.k - b.k).map(x => x.c);
+    const rest = pool.filter(c => seen(c) && S.cards[c.ptb].due > S.day).map(c => ({ c, k: pct(caseTopic(c)) + r() * .2 })).sort((a, b) => a.k - b.k).map(x => x.c);
+    return [...due, ...fresh, ...rest].slice(0, k).map(c => c.ptb);
+  };
+  const nbSlots = S.wk + 1 >= S.nbNext ? Math.min(NB_MAX, n) : 0;
+  const nb = pick(D.cases.filter(isNB), nbSlots);
+  const q = [...nb, ...pick(D.cases.filter(c => !isNB(c)), n - nb.length)];
+  for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+  return q;
+}
+function schedule(ptb, verdict) {
+  const cd = card(ptb);
+  if (verdict === "fail") { cd.box = 0; cd.due = S.day; }
+  else if (verdict === "part") { cd.box = 1; cd.due = S.day + 1; }
+  else { cd.box = Math.min(5, cd.box + 1); cd.due = S.day + INTERVALS[cd.box]; }
+}
+
+/* ---------- workout view ---------- */
+let W = null;
+function renderWorkout() {
+  const v = $("v-workout");
+  if (!W) {
+    const q = planWorkout();
+    v.innerHTML = `<h2 class="h2">Today's workout</h2><p class="lead">Day ${S.day + 1}${S.wk ? `, ${S.wk} workout${S.wk === 1 ? "" : "s"} done` : ""}. Cases you found hard come back first.</p>
+      <div class="card start"><div class="meta"><div class="count">${q.length}<span>${q.length === 1 ? "ECG today" : "ECGs today"}</span></div>
+        <p class="sub">Read each ECG, enter your findings, choose the next step, then compare with the key. About ${q.length * 3} minutes.</p>
+        <button class="pri" id="go">Start workout</button></div></div>`;
+    $("go").onclick = () => {
+      S.wk++;
+      if (q.some(p => isNB(CBY.get(p)))) S.nbNext = S.wk + NB_GAP[0] + Math.floor(Math.random() * (NB_GAP[1] - NB_GAP[0] + 1));
+      save(); W = { q, i: 0, res: [], t0: Date.now(), wk: S.wk }; startCase();
+    };
+    return;
+  }
+  if (W.i >= W.q.length) return renderSummary();
+  const r = W.cur, c = eff(W.q[W.i]);
+  v.innerHTML = `<div class="casehead"><span class="num">Case ${W.i + 1} of ${W.q.length}</span>${rstrip()}<span class="sp"></span><button class="ghost" id="zoomB"><span class="dz">${r.zoom ? "Fit to width" : "Zoom in"}</span><span class="mz">Full screen</span></button></div>
+    <p class="stem">${esc(c.stem)}</p>
+    <div class="ecg ${r.zoom ? "zoom" : ""}" id="ecg"></div>
+    <div id="stage"></div>`;
+  drawEcg(c, $("ecg"));
+  $("zoomB").onclick = () => { if (matchMedia("(max-width:700px)").matches) return openFull(c); r.zoom = !r.zoom; renderWorkout(); };
+  $("ecg").onclick = () => { if (matchMedia("(max-width:700px)").matches) openFull(c); };
+  try { if (r.stage === "find") renderFind(c); else if (r.stage === "dec") renderDec(c); else renderFeedback(c); }
+  catch (err) {
+    console.error(err);
+    $("stage").innerHTML = `<div class="card stage"><h3 style="margin:0 0 6px;font-size:22px">Something went wrong with this case</h3>
+      <p class="muted small" style="margin:0 0 12px">Your progress is saved. Please tell the ECGainz team: case ${c.ptb}, stage "${esc(r.stage)}", error "${esc(err && err.message)}".</p>
+      <div class="row"><button class="pri" id="skipc">Skip to the next case</button></div></div>`;
+    $("skipc").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
+  }
+}
+function heroStrip() {
+  const c = CBY.get(920) || D.cases[0], a = c.strip, fs = c.fs, dx = 25 / fs * 4, H = 120, base = 84;
+  let d = `M0 ${base}H8V${base - 32}H28V${base}H40`;
+  for (let i = 0; i < a.length && 40 + i * dx < 2400; i += 2) d += `L${(40 + i * dx).toFixed(1)} ${(base - a[i] / 32).toFixed(1)}`;
+  return `<svg viewBox="0 0 1200 ${H}" preserveAspectRatio="xMinYMid slice" style="display:block;width:100%;height:100%"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+}
+function rstrip() {
+  const n = W.q.length, seg = 50, w = 22 + n * seg, col = { pass: "var(--ok)", part: "var(--part)", fail: "var(--red)" };
+  const beat = x => `M${x} 20H${x + 14}L${x + 17} 17L${x + 20} 20H${x + 23}L${x + 26} 3L${x + 29} 26L${x + 31} 20H${x + 36}Q${x + 41} 14 ${x + 46} 20H${x + seg}`;
+  let out = `<path d="M1 20H5V8H13V20H22" stroke="var(--ink)"/>`;
+  for (let k = 0; k < n; k++) { const x = 22 + k * seg, done = W.res[k];
+    out += `<path d="${beat(x)}" stroke="${done ? col[done.verdict] : k === W.i ? "var(--ink)" : "var(--line)"}" ${k > W.i ? 'stroke-dasharray="2 4"' : ""}/>`; }
+  return `<svg class="rstrip" viewBox="0 0 ${w} 30" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Case ${W.i + 1} of ${n}">${out}</svg>`;
+}
+function openFull(c) {
+  const o = document.createElement("div"); o.className = "full"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "ECG full screen");
+  o.innerHTML = `<div class="fbar"><span class="small">Turn your phone sideways. Pinch or use + and − to zoom.</span><span class="sp"></span><button id="fzo" aria-label="Zoom out">−</button><button id="fzi" aria-label="Zoom in">+</button><button class="pri" id="fx">Close</button></div><div class="fwrap"><div class="ecg" id="fecg"></div></div>`;
+  document.body.appendChild(o); document.body.style.overflow = "hidden"; drawEcg(c, $("fecg"));
+  let z = 1; const set = () => { $("fecg").style.width = `max(${z * 100}vw, ${z * 900}px)`; }; set();
+  $("fzi").onclick = () => { z = Math.min(3, z + .5); set(); }; $("fzo").onclick = () => { z = Math.max(1, z - .5); set(); };
+  const close = () => { o.remove(); document.body.style.overflow = ""; removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
+  $("fx").onclick = close; addEventListener("keydown", esc_); $("fx").focus();
+}
+function startCase() { W.cur = { stage: "find", entered: [], log: [], answers: {}, t0: Date.now(), zoom: false }; renderWorkout(); scrollTo({ top: 0 }); }
+function renderFind(c) {
+  const r = W.cur;
+  $("stage").innerHTML = `<div class="card stage"><h3 style="margin:0 0 4px;font-size:22px">Your findings</h3>
+    <p class="muted small hint">Enter every finding you see, one at a time. Some ECGs are normal; if so, enter "Normal ECG".</p>
+    <form class="entry" id="ef" autocomplete="off"><div class="combo"><label class="sr" for="fi">Finding</label>
+      <input id="fi" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sg" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a finding" enterkeyhint="enter">
+      <ul class="sugg" id="sg" role="listbox" aria-label="Suggestions" hidden></ul></div><button>Add</button></form>
+    <p class="msg" id="fm" role="status"></p>
+    <ul class="chips" id="chips"></ul>
+    <div class="row"><button class="pri" id="cf">Commit findings</button></div></div>`;
+  const chips = () => { $("chips").innerHTML = r.entered.map((id, i) => `<li>${esc(stmt(id))}<button type="button" aria-label="Remove ${esc(stmt(id))}" data-i="${i}">×</button></li>`).join(""); };
+  chips();
+  const inp = $("fi"), sg = $("sg"), fm = $("fm");
+  let opts = [], sel = -1;
+  const close = () => { opts = []; sel = -1; sg.hidden = true; sg.innerHTML = ""; inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); };
+  const paint = () => { sg.innerHTML = opts.map((o, i) => `<li id="sg${i}" role="option" data-i="${i}" aria-selected="${i === sel}">${esc(o.statement)}</li>`).join(""); sg.hidden = !opts.length; inp.setAttribute("aria-expanded", String(!!opts.length)); if (sel >= 0) inp.setAttribute("aria-activedescendant", "sg" + sel); else inp.removeAttribute("aria-activedescendant"); };
+  const add = (id, label, how) => {
+    inp.classList.remove("bad");
+    if (r.entered.includes(id)) { fm.className = "msg"; fm.textContent = "Already added: " + label; }
+    else { r.entered.push(id); chips(); fm.className = "msg ok"; fm.textContent = "Added: " + label; }
+    r.log.push({ input: inp.value, status: "ACCEPT", id, stage: how, t: Date.now() - r.t0 });
+    inp.value = ""; close(); inp.focus();
+  };
+  inp.oninput = () => { inp.classList.remove("bad"); fm.textContent = ""; opts = M.suggest(IDX, inp.value); sel = -1; paint(); };
+  inp.onkeydown = e => {
+    if (e.key === "ArrowDown" && opts.length) { e.preventDefault(); sel = (sel + 1) % opts.length; paint(); }
+    else if (e.key === "ArrowUp" && opts.length) { e.preventDefault(); sel = sel <= 0 ? opts.length - 1 : sel - 1; paint(); }
+    else if (e.key === "Escape") close();
+  };
+  sg.onmousedown = e => e.preventDefault();
+  sg.onclick = e => { const li = e.target.closest("li[data-i]"); if (li) { const o = opts[+li.dataset.i]; add(o.id, o.statement, "picked"); } };
+  inp.onblur = () => setTimeout(close, 150);
+  $("chips").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) { r.entered.splice(+b.dataset.i, 1); chips(); inp.focus(); } };
+  $("ef").onsubmit = e => {
+    e.preventDefault();
+    if (sel >= 0 && opts[sel]) return add(opts[sel].id, opts[sel].statement, "picked");
+    const val = inp.value.trim(); if (!val) return;
+    const m = M.match(IDX, val);
+    if (m.status === "ACCEPT") return add(m.id, m.statement, m.stage);
+    r.log.push({ input: val, status: m.status, id: null, stage: m.stage, t: Date.now() - r.t0 });
+    inp.classList.remove("bad"); void inp.offsetWidth; inp.classList.add("bad");
+    fm.className = "msg err"; fm.textContent = m.status === "AMBIGUOUS" ? "Matches more than one finding. Be more specific." : "Not recognised. Check the spelling or pick a suggestion.";
+    inp.focus();
+  };
+  $("cf").onclick = () => { r.stage = c.decisions.length ? "dec" : "fb"; if (r.stage === "fb") finishCase(c); else renderWorkout(); };
+  inp.focus({ preventScroll: true });
+}
+function renderDec(c) {
+  const r = W.cur;
+  $("stage").innerHTML = `<div class="card stage"><p class="muted small" style="margin:0 0 6px">Findings locked: ${r.entered.length ? r.entered.map(id => esc(stmt(id))).join(" · ") : "none entered"}</p>
+    ${c.decisions.map((d, i) => `<fieldset class="dq" style="border:0;padding:0;margin:0"><legend><h3>${esc(d.q)}</h3></legend>
+      ${d.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${r.answers[i] === j ? "checked" : ""}><span>${esc(o)}</span></label>`).join("")}</fieldset>`).join("")}
+    <div class="row"><button class="pri" id="cd" ${Object.keys(r.answers).length < c.decisions.length ? "disabled" : ""}>Lock in and see the answer</button></div></div>`;
+  const st = $("stage");
+  st.onchange = () => { c.decisions.forEach((d, i) => { const x = st.querySelector(`input[name=q${i}]:checked`); if (x) r.answers[i] = +x.value; }); $("cd").disabled = Object.keys(r.answers).length < c.decisions.length; };
+  $("cd").onclick = () => finishCase(c);
+}
+function finishCase(c) {
+  const r = W.cur; r.stage = "fb"; r.score = scoreCase(c, r.entered, r.answers);
+  const sc = r.score, cd = card(c.ptb);
+  cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), keyVersion: c.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id) });
+  schedule(c.ptb, sc.verdict); W.res.push({ ptb: c.ptb, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); save();
+  renderWorkout(); cue(sc.verdict);
+}
+const KINDNAME = { normal: "Normal ECG", borderline: "Borderline ECG", abnormal: "Abnormal ECG" };
+function measLine(m) {
+  if (!m) return "";
+  const f = (v, u) => v == null ? "–" : v + (u || "");
+  return `<ul class="meas"><li><b>HR</b> ${f(m.hr, "/min")}</li><li><b>PR</b> ${f(m.pr, " ms")}</li><li><b>QRS</b> ${f(m.qrs, " ms")}</li><li><b>QT/QTc</b> ${f(m.qt)}/${f(m.qtc, " ms")}</li><li><b>Axis</b> ${f(m.axis, "°")}</li></ul>`;
+}
+function renderFeedback(c) {
+  const sc = W.cur.score, V = { pass: ["Clean case", "No critical misses."], part: ["Partial", sc.overs.length ? "Over-call: see below." : "No critical misses, but points lost."], fail: ["Critical miss", sc.fails.join(" · ")] }[sc.verdict];
+  const icon = { pass: `<path d="M12 25l8 8 16-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, part: `<path d="M12 24h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`, fail: `<path d="M14 14l20 20M34 14L14 34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>` }[sc.verdict];
+  const stx = { ok: ["s-ok", "✓ Found"], part: ["s-part", "½ Partly"], miss: ["s-miss", "✗ Missed"], mmiss: ["s-neu", "– Not entered"] };
+  const stk = i => i.tier === "M" && i.st === "miss" ? "mmiss" : i.st;
+  const ov = { fail: ["s-miss", "✗ Over-call", "Not on this ECG. On a normal or borderline ECG this is a critical miss."], C: ["s-miss", "⚠ Unsafe over-call", "A critical finding that is not on this ECG."], I: ["s-part", "⚠ Over-call", "Not on this ECG; overstates a normal or borderline finding."] };
+  const nd = W.i + 1 >= W.q.length;
+  $("stage").innerHTML = `<div class="verdict ${sc.verdict}" role="status"><svg class="vicon" viewBox="0 0 48 48" aria-hidden="true">${icon}</svg><div><div class="big">${V[0]}</div><p>${esc(V[1])}</p></div><div class="sc">${Math.round(sc.pct * 100)}%</div></div>
+  <div class="fb">
+   <div class="card"><p class="muted small" style="margin:0">${KINDNAME[c.kind]}, PTB-XL record ${c.ptb}</p><h3 style="font-size:28px;margin:2px 0 0">${esc(c.title)}</h3></div>
+   <div class="card"><h3>Findings</h3><div class="scroll"><table class="stack"><thead><tr><th>Tier</th><th>Key finding</th><th>Result</th><th>Points</th><th>Note</th></tr></thead><tbody>
+    ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
+    ${sc.extras.map(x => { const f = FBY.get(x.id), o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
+   </tbody></table></div></div>
+   ${sc.dec.length ? `<div class="card"><h3>Next steps</h3>${sc.dec.map(d => `<div class="dq"><h3 style="font-size:19px">${esc(d.q)} <span class="tag ${d.weight === "critical" ? "tC" : d.weight === "high" ? "tI" : "tM"}">${WNAME[d.weight]}</span></h3>
+     ${d.options.map((o, j) => `<div class="opt ${j === d.answer ? "right" : j === d.chosen ? "wrong" : ""}"><span>${j === d.answer ? "✓" : j === d.chosen ? "✗" : "·"}</span><span>${esc(o)}${j === d.chosen ? " <b>(your answer)</b>" : ""}${(d.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></div>`).join("")}
+     <p class="small" style="margin:6px 0 0">${esc(d.explain)}</p></div>`).join("")}</div>` : ""}
+   <div class="card"><h3>Notes</h3><ul style="margin:0;padding-left:20px">${c.notes.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+    <p class="small" style="margin:12px 0 0"><b>Machine measurements</b> <span class="muted">(GE 12SL, PTB-XL+)</span></p>${measLine(c.meas)}
+    <details style="margin-top:10px"><summary class="small">Dataset labels (PTB-XL)</summary><p class="small">${esc(c.report)}${c.report_en ? `<br><i>English (translation):</i> ${esc(c.report_en)}` : ""}</p><p class="small muted">${c.stmts.map(s => `${esc(s.desc)} (${s.lik})`).join(" · ")}</p></details>
+    <p class="small muted" style="margin:8px 0 0">Key status: ${esc(c.status)} · key v${c.version}</p></div>
+   <div class="row end"><button class="pri" id="nx">${nd ? "Finish and review session" : "Next case"}</button></div>
+  </div>`;
+  $("nx").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
+}
+function renderSummary() {
+  const R = W.res;
+  if (!W.logged) { S.sessions.push({ wk: W.wk, day: S.day, at: Date.now(), results: R.map(x => ({ ptb: x.ptb, verdict: x.verdict, pct: Math.round(x.pct * 100), secs: x.secs, entered: x.entered, answers: x.answers, due: x.due })) }); save(); W.logged = true; }
+  renderSession(S.sessions.length - 1, $("v-workout"), true);
+  scrollTo({ top: 0 });
+}
+
+/* ---------- review view ---------- */
+let RV = null; // index of the session open in Review
+const VN = { pass: "Clean", part: "Partial", fail: "Critical miss" };
+/* a result is "fixed" when that case was a critical miss in an earlier workout and is now clean */
+function fixedMap() {
+  const owe = new Set(), out = [];
+  S.sessions.forEach((ss, i) => { out[i] = ss.results.map(r => { const f = r.verdict === "pass" && owe.has(r.ptb); if (r.verdict === "fail") owe.add(r.ptb); else if (r.verdict === "pass") owe.delete(r.ptb); return f; }); });
+  return { out, open: owe.size };
+}
+function miniStrip(vs, fx = [], h = 30) {
+  const seg = 50, w = 22 + vs.length * seg, col = { pass: "var(--ok)", part: "var(--part)", fail: "var(--red)" };
+  const beat = x => `M${x} 24H${x + 14}L${x + 17} 21L${x + 20} 24H${x + 23}L${x + 26} 7L${x + 29} 30L${x + 31} 24H${x + 36}Q${x + 41} 18 ${x + 46} 24H${x + seg}`;
+  return `<svg class="mstrip" style="height:${h}px" viewBox="0 0 ${w} 34" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="M1 24H5V12H13V24H22" stroke="var(--ink)"/>${vs.map((v, k) => `<path d="${beat(22 + k * seg)}" stroke="${col[v]}"/>${fx[k] ? `<path d="M${22 + k * seg + 33} 5l3 3 6-6" stroke="var(--ok)" stroke-width="2.2"/>` : ""}`).join("")}</svg>`;
+}
+const fmtDay = ss => ss.at ? new Date(ss.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }).split(" ") : ["Day", String(ss.day + 1)];
+const fmtMonth = ss => ss.at ? new Date(ss.at).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "Demo days";
+const fmtLong = ss => ss.at ? new Date(ss.at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "Day " + (ss.day + 1);
+function sessStats(ss, fx = []) {
+  const R = ss.results;
+  return { n: R.length, clean: R.filter(x => x.verdict === "pass").length, fails: R.filter(x => x.verdict === "fail").length, fixed: fx.filter(Boolean).length, mins: Math.max(1, Math.round(R.reduce((a, x) => a + (x.secs || 0), 0) / 60)) };
+}
+const notes = st => [st.fails ? `<span class="s-miss">${st.fails} critical miss${st.fails === 1 ? "" : "es"}</span>` : "", st.fixed ? `<span class="s-ok">✓ ${st.fixed} fixed</span>` : ""].filter(Boolean).join("");
+/* clean sweep: every case in the workout clean. Streak = consecutive clean sweeps ending at the latest workout. */
+function sweepStreak() { let n = 0; for (let i = S.sessions.length - 1; i >= 0; i--) { const r = S.sessions[i].results; if (r.length && r.every(x => x.verdict === "pass")) n++; else break; } return n; }
+function sticker(streak = 0, big = false) {
+  return `<span class="sticker${big ? " big" : ""}" title="Clean sweep: every case clean"><svg viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M32 2l6.2 7.6 9.6-2.4 1.6 9.8 9.2 3.6-3.4 9.2 5.8 8-8.2 5.6.6 9.9-9.8.8-4 9-8.6-4.9-8.6 4.9-4-9-9.8-.8.6-9.9-8.2-5.6 5.8-8-3.4-9.2 9.2-3.6 1.6-9.8 9.6 2.4z" fill="var(--ok)"/>
+    <circle cx="32" cy="32" r="19.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="2.5 2.5"/>
+    <rect x="13" y="25" width="4" height="14" rx="1.5" fill="#fff"/><rect x="18" y="27.5" width="3" height="9" rx="1.2" fill="#fff"/>
+    <rect x="47" y="25" width="4" height="14" rx="1.5" fill="#fff"/><rect x="43" y="27.5" width="3" height="9" rx="1.2" fill="#fff"/>
+    <path d="M21 33h5l2-2 2 2h1l1.5-9 2 15 1.5-6h7" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    ${big ? `<span class="stx"><b>Clean sweep</b>${streak > 1 ? `<small>${streak} in a row</small>` : `<small>Every case clean</small>`}</span>` : ""}</span>`;
+}
+function renderReview() {
+  const V = $("v-review"), list = S.sessions;
+  if (RV != null && list[RV]) return renderSession(RV);
+  RV = null;
+  const FX = fixedMap(), all = list.flatMap(ss => ss.results), T = topicMastery();
+  const everFailed = new Set(all.filter(x => x.verdict === "fail").map(x => x.ptb)).size, fixedN = everFailed - FX.open;
+  const col = p => p >= .8 ? "var(--ok)" : p >= .5 ? "var(--part)" : "var(--red)";
+  const groups = []; [...list.keys()].reverse().forEach(i => { const m = fmtMonth(list[i]); if (!groups.length || groups[groups.length - 1][0] !== m) groups.push([m, []]); groups[groups.length - 1][1].push(i); });
+  V.innerHTML = `<h2 class="h2">Review</h2><p class="lead">${list.length ? "Every workout you've done. Tap one to see its cases again." : "Your workouts will appear here once you finish one."}</p>
+  ${sweepStreak() > 1 ? `<p class="streak">${sticker()}<span><b>${sweepStreak()} clean sweeps in a row.</b> Keep the streak going.</span></p>` : ""}
+  <div class="kpis"><div class="kpi"><b>${list.length}</b><span>workouts</span></div><div class="kpi"><b>${all.filter(x => x.verdict === "pass").length}<small>/${all.length}</small></b><span>clean cases</span></div><div class="kpi"><b>${fixedN}<small>/${everFailed}</small></b><span>critical misses fixed</span></div></div>
+  ${groups.map(([m, idx]) => `<h3 class="month">${esc(m)}</h3><ol class="hist">${idx.map(i => { const ss = list[i], st = sessStats(ss, FX.out[i]), [d1, d2] = fmtDay(ss);
+    return `<li><button class="hrow" data-s="${i}"><span class="date"><small>${esc(d1)}</small><b>${esc(d2)}</b></span>
+      <span class="mid"><span class="wt">Workout ${ss.wk} <span class="mins">${st.mins} min</span></span>${miniStrip(ss.results.map(x => x.verdict), FX.out[i])}</span>
+      <span class="tally${st.clean === st.n ? " sweep" : ""}">${st.clean === st.n ? sticker() : ""}<span class="tl"><b>${st.clean}<small>/${st.n}</small></b><span>clean</span></span></span>
+      <svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      ${notes(st) ? `<span class="notes">${notes(st)}</span>` : ""}</button></li>`; }).join("")}</ol>`).join("")}
+  <div class="card" style="margin-top:28px"><h3 style="margin:0 0 6px;font-size:22px">Topics</h3><p class="small muted" style="margin:0 0 10px">Accuracy over each case's last three attempts, weighted by tier.</p>
+   ${TOPICS.map(t => { const [g, m] = T[t] || [0, 0], p = m ? g / m : null; return `<div class="bar"><span>${esc(t)}</span><div class="trk">${p === null ? "" : `<div class="fill" style="width:${Math.max(3, p * 100)}%;background:${col(p)}"></div>`}</div><span class="v">${p === null ? `<span class="small muted">–</span>` : Math.round(p * 100) + "%"}</span></div>`; }).join("")}</div>`;
+  V.insertAdjacentHTML("beforeend", `<div class="card exportc"><h3 style="margin:0 0 6px;font-size:22px">Send your results</h3>
+    <p class="small muted" style="margin:0 0 12px">At the end of the pilot, export your results and send the file to Elijah. It holds your code and your answers, nothing else.</p>
+    <button class="pri" id="exp">Export my results</button></div>`);
+  $("exp").onclick = () => exportMine("results");
+  V.querySelectorAll(".hrow").forEach(b => b.onclick = () => { RV = +b.dataset.s; renderReview(); scrollTo({ top: 0 }); });
+}
+function exportMine(kind) {
+  const out = { app: "ECGainz", version: APPV, kind, code: USER.code, exported: new Date().toISOString(), start: S.start, day: S.day, sessions: S.sessions, cards: S.cards, flags: S.flags };
+  if (kind === "keys") out.edits = S.edits;
+  download(`ECGainz_${USER.code}_${kind}_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out), "application/json");
+}
+async function download(name, text, type) {
+  const blob = new Blob([text], { type });
+  try { const f = new File([blob], name, { type }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ files: [f], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function renderSession(i, V = $("v-review"), done = false) {
+  const ss = S.sessions[i], fx = fixedMap().out[i], st = sessStats(ss, fx), streak = sweepStreak();
+  const back = d => { if (d == null) return ""; const k = d - S.day; return k <= 0 ? "back next workout" : k === 1 ? "back tomorrow" : `back in ${k} days`; };
+  V.innerHTML = `${done ? "" : `<button class="ghost back" id="rvb"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>All workouts</button>`}
+   <div class="shead"><div><h2 class="h2">${done ? "Workout done" : `Workout ${ss.wk}`}</h2><p class="lead">${done ? `Workout ${ss.wk}, ${st.mins} min. ${st.clean === st.n ? "These cases will come back in a few days to keep them fresh." : "Partial and missed cases come back first."}` : `${esc(fmtLong(ss))}, ${st.mins} min`}</p></div>
+   ${st.clean === st.n ? sticker(done && streak > 1 ? streak : 0, true) : ""}</div>
+   <div class="sesshead">${miniStrip(ss.results.map(x => x.verdict), fx, 44)}</div>
+   <div class="kpis"><div class="kpi"><b class="${st.clean === st.n ? "s-ok" : ""}">${st.clean}<small>/${st.n}</small></b><span>clean</span></div><div class="kpi"><b class="${st.fails ? "s-miss" : ""}">${st.fails}</b><span>critical miss${st.fails === 1 ? "" : "es"}</span></div><div class="kpi"><b class="${st.fixed ? "s-ok" : ""}">${st.fixed}</b><span>fixed from earlier</span></div></div>
+   <ol class="sess">${ss.results.map((x, k) => { const c = eff(x.ptb), sc = x.entered ? scoreCase(c, x.entered, x.answers || {}) : null;
+     const ms = sc ? sc.items.filter(it => it.tier !== "M" && it.st !== "ok") : [], wrong = sc ? sc.dec.filter(d => !d.right) : [];
+     return `<li class="${x.verdict}"><span class="n">${k + 1}</span><div><div class="t">${esc(c.title)}</div><div class="muted small">${esc(KINDNAME[c.kind])}${done && x.verdict !== "pass" ? `, ${back(x.due)}` : ""}</div></div>
+      <span class="vpill ${x.verdict}">${VN[x.verdict]}${fx[k] ? `<small>✓ Fixed</small>` : ""}</span>
+      <details data-p="${x.ptb}"><summary>${x.verdict === "pass" ? "See the ECG again" : "See the ECG and what you missed"}</summary><div class="ecg rv-ecg"></div>
+      ${sc ? `<ul class="mini">${ms.map(it => `<li>${it.st === "part" ? "Partly: " : "Missed: "}<b>${esc(stmt(it.id))}</b> <span class="tag t${it.tier}">${TIERNAME[it.tier]}</span></li>`).join("")}
+       ${sc.overs.map(o => `<li>Over-call: <b>${esc(stmt(o.id))}</b></li>`).join("")}
+       ${wrong.map(d => `<li>${esc(d.q)} <b>${esc(d.options[d.answer])}</b>${d.chosen != null ? ` <span class="muted">(you chose: ${esc(d.options[d.chosen])})</span>` : ""}</li>`).join("")}
+       ${!ms.length && !wrong.length && !sc.overs.length ? `<li class="muted">Nothing missed.</li>` : ""}
+       <li class="muted">You entered: ${esc(x.entered.map(stmt).join(", ") || "nothing")}</li></ul>` : ""}</details></li>`; }).join("")}</ol>`;
+  if (done) {
+    V.insertAdjacentHTML("beforeend", `<div class="row end"><button class="pri" id="again">Next workout</button><button id="tog">See all workouts</button>${roleOf(USER.code) === "A" ? `<span class="sp"></span><button class="ghost" id="nd">Skip to tomorrow (admin test)</button>` : ""}</div>`);
+    $("again").onclick = () => { W = null; renderWorkout(); scrollTo({ top: 0 }); };
+    $("tog").onclick = () => { W = null; show("review"); };
+    if ($("nd")) $("nd").onclick = () => { S.dayOff = (S.dayOff || 0) + 1; S.day++; save(); W = null; renderWorkout(); };
+  } else $("rvb").onclick = () => { RV = null; renderReview(); scrollTo({ top: 0 }); };
+  V.querySelectorAll("details[data-p]").forEach(d => d.ontoggle = () => { const el = d.querySelector(".rv-ecg"); if (d.open && !el.innerHTML) drawEcg(eff(+d.dataset.p), el); });
+}
+
+/* ---------- editor view (mock) ---------- */
+let EDsel = D.cases[0].ptb, EDdraft = null;
+function renderEditor() {
+  if (!EDdraft || EDdraft.ptb !== EDsel) { const c = eff(EDsel); EDdraft = { ptb: EDsel, key: structuredClone(c.key), decisions: structuredClone(c.decisions), status: c.status, version: c.version }; }
+  const c = eff(EDsel), d = EDdraft;
+  const isE = USER && roleOf(USER.code) === "E";
+  $("v-editor").innerHTML = `<h2 class="h2">${isE ? "Review the answer keys" : "Editor"}</h2><p class="lead">${isE ? "Check each case's key and next-step answer. If anything is wrong or arguable, flag it with a comment. Keys stay fixed during the pilot; your flags are reviewed afterwards." : "Edit tiers, findings and next-step answers, then approve each case. When all are approved, export the keys and send them to Elijah to freeze into the pilot build."}</p>
+  <div class="row edbar"><span class="small muted">${isE ? `${Object.keys(S.flags).length} flag${Object.keys(S.flags).length === 1 ? "" : "s"} saved` : `${D.cases.filter(x => eff(x.ptb).status.startsWith("Approved")).length} of ${D.cases.length} approved`}</span><span class="sp"></span><button id="edx">${isE ? "Export my flags" : "Export approved keys"}</button></div>
+  
+  <div class="ed"><div class="elist">${D.cases.map(x => { const e = eff(x.ptb); return `<button data-p="${x.ptb}" aria-current="${x.ptb === EDsel}"><span>${esc(x.title)}</span><small>${esc(KINDNAME[x.kind])}, ${e.status.startsWith("Approved") ? `<b class="s-ok">approved</b>` : "draft"}${S.flags[x.ptb] ? `, <b class="s-miss">flagged</b>` : ""}</small></button>`; }).join("")}</div>
+  <div class="card"><div class="row"><h3 style="margin:0;font-size:24px">${esc(c.title)}</h3><span class="sp"></span><span class="status ${d.status.startsWith("Approved") ? "s-ok" : "s-part"}">${esc(d.status)}</span></div>
+   <p class="small muted" style="margin:4px 0 10px">${esc(KINDNAME[c.kind])}. ${esc(c.stem)}</p><div class="ecg" id="eecg"></div>
+   <h3 style="margin:16px 0 6px;font-size:20px">Answer key</h3>
+   <div class="scroll"><table class="stack"><thead><tr><th>Finding</th><th>Tier</th><th>Also accepted</th><th>Half credit</th><th></th></tr></thead><tbody>
+   ${d.key.map((it, i) => `<tr><td><b>${esc(stmt(it.id))}</b></td><td><select class="tier" data-i="${i}" aria-label="Tier">${["C", "I", "M"].map(t => `<option value="${t}" ${t === it.tier ? "selected" : ""}>${TIERNAME[t]}</option>`).join("")}</select></td><td class="small">${esc(it.accept.filter(x => x !== it.id).map(stmt).join("; ") || "–")}</td><td class="small">${esc(it.partial.map(stmt).join("; ") || "–")}</td><td><button class="ghost" data-del="${i}" aria-label="Remove">Remove</button></td></tr>`).join("")}
+   </tbody></table></div>
+   <form class="addrow edonly" id="addf"><input id="addi" list="allf" placeholder="Add a finding" aria-label="Add finding"><button>Add</button></form>
+   <datalist id="allf">${D.findings.map(f => `<option value="${esc(f.statement)}">`).join("")}</datalist><p class="msg" id="addm"></p>
+   ${d.decisions.length ? `<h3 style="margin:16px 0 6px;font-size:20px">Next-step questions</h3>${d.decisions.map((q, i) => `<div class="dq"><div class="row"><b>${esc(q.q)}</b><span class="sp"></span><select class="tier" data-w="${i}" aria-label="Weight">${["critical", "high", "moderate"].map(w => `<option value="${w}" ${w === q.weight ? "selected" : ""}>${WNAME[w]}</option>`).join("")}</select></div>
+     ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="e${i}" data-q="${i}" value="${j}" ${j === q.answer ? "checked" : ""}><span>${esc(o)}${(q.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></label>`).join("")}</div>`).join("")}` : ""}
+   <div class="row edonly" style="margin-top:14px"><button id="sv">Save draft</button><button class="pri" id="ap">Approve for release</button><span class="sp"></span><button class="ghost" id="rv">Revert to original</button></div>
+   <div class="flag"><h3 style="margin:0 0 8px;font-size:20px">Flag this key</h3><label class="sr" for="flagt">Comment</label><textarea id="flagt" placeholder="What should change, and why?">${esc(S.flags[EDsel]?.text || "")}</textarea><div class="row" style="margin-top:10px"><button class="pri" id="flagb">Save flag</button><span class="small muted" id="flagm">${S.flags[EDsel] ? "Flag saved. Export your flags when you finish." : "Saved on this device until you export."}</span></div></div></div></div>`;
+  drawEcg(c, $("eecg"));
+  if (isE) $("v-editor").querySelectorAll("select, input[type=radio]").forEach(x => x.disabled = true);
+  const V = $("v-editor");
+  V.querySelectorAll(".elist button").forEach(b => b.onclick = () => { EDsel = +b.dataset.p; EDdraft = null; renderEditor(); });
+  V.querySelectorAll("select[data-i]").forEach(s => s.onchange = () => { d.key[+s.dataset.i].tier = s.value; });
+  V.querySelectorAll("select[data-w]").forEach(s => s.onchange = () => { d.decisions[+s.dataset.w].weight = s.value; });
+  V.querySelectorAll("input[data-q]").forEach(r => r.onchange = () => { const q = d.decisions[+r.dataset.q]; q.answer = +r.value; if (q.unsafe) q.unsafe = q.unsafe.filter(x => x !== q.answer); });
+  V.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { d.key.splice(+b.dataset.del, 1); renderEditor(); });
+  $("addf").onsubmit = e => { e.preventDefault(); const v = $("addi").value.trim(), m = M.match(IDX, v); const am = $("addm");
+    if (m.status !== "ACCEPT") { am.className = "msg err"; am.textContent = "Not found in the findings list."; return; }
+    if (d.key.some(i => i.id === m.id)) { am.className = "msg"; am.textContent = "Already in the key."; return; }
+    d.key.push({ id: m.id, tier: FBY.get(m.id).tier, accept: [m.id], partial: [], note: "" }); renderEditor(); };
+  const commit = status => { S.edits[EDsel] = { key: d.key, decisions: d.decisions, status, version: (eff(EDsel).version || 1) + 1 }; save(); EDdraft = null; renderEditor(); };
+  $("sv").onclick = () => commit("Draft (edited) - pending approval");
+  $("ap").onclick = () => commit("Approved by " + USER.code + ", " + new Date().toLocaleDateString("en-GB"));
+  $("rv").onclick = () => { delete S.edits[EDsel]; save(); EDdraft = null; renderEditor(); };
+  $("flagb").onclick = () => { const t = $("flagt").value.trim(); if (t) S.flags[EDsel] = { text: t, at: Date.now(), title: c.title, keyVersion: c.version }; else delete S.flags[EDsel]; save(); renderEditor(); };
+  $("edx").onclick = () => exportMine(isE ? "flags" : "keys");
+}
+
+/* ---------- admin results ---------- */
+let RES = [];
+function renderResults() {
+  const V = $("v-results"), learners = RES.filter(r => r.kind === "results"), flagFiles = RES.filter(r => r.flags && Object.keys(r.flags).length);
+  const rows = learners.map(r => { const all = r.sessions.flatMap(s => s.results); const failed = new Set(all.filter(x => x.verdict === "fail").map(x => x.ptb));
+    const lastV = {}; all.forEach(x => lastV[x.ptb] = x.verdict); const open = [...failed].filter(p => lastV[p] !== "pass").length;
+    return { code: r.code, wk: r.sessions.length, n: all.length, clean: all.filter(x => x.verdict === "pass").length, part: all.filter(x => x.verdict === "part").length, fail: all.filter(x => x.verdict === "fail").length, fixed: failed.size - open, failed: failed.size, mins: Math.round(all.reduce((a, x) => a + (x.secs || 0), 0) / 60), first: r.sessions[0]?.at, last: r.sessions[r.sessions.length - 1]?.at }; }).sort((a, b) => a.code.localeCompare(b.code));
+  const byCase = {}; learners.forEach(r => r.sessions.forEach(s => s.results.forEach(x => { const b = byCase[x.ptb] = byCase[x.ptb] || { n: 0, fail: 0, pass: 0 }; b.n++; if (x.verdict === "fail") b.fail++; if (x.verdict === "pass") b.pass++; })));
+  const hard = Object.entries(byCase).sort((a, b) => b[1].fail / b[1].n - a[1].fail / a[1].n).slice(0, 8);
+  const d = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "–";
+  V.innerHTML = `<h2 class="h2">Pilot results</h2><p class="lead">Add the files learners and editors send you. Nothing is uploaded: the files are read on this device only.</p>
+   <div class="card"><label class="drop" id="drop"><input type="file" id="rf" accept=".json,application/json" multiple><b>Choose result files</b><span class="small muted">or drop them here. ${RES.length} file${RES.length === 1 ? "" : "s"} loaded.</span></label>
+   ${RES.length ? `<div class="row" style="margin-top:12px"><button class="pri" id="csv">Download combined CSV</button><button class="ghost" id="clr">Clear files</button></div>` : ""}</div>
+   ${rows.length ? `<div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Learners</h3><div class="scroll"><table><thead><tr><th>Code</th><th>Workouts</th><th>Cases</th><th>Clean</th><th>Partial</th><th>Critical miss</th><th>Fixed</th><th>Time</th><th>Active</th></tr></thead><tbody>
+     ${rows.map(r => `<tr><td><b>${esc(r.code)}</b></td><td class="num">${r.wk}</td><td class="num">${r.n}</td><td class="num s-ok">${r.clean}</td><td class="num s-part">${r.part}</td><td class="num s-miss">${r.fail}</td><td class="num">${r.fixed}/${r.failed}</td><td class="num">${r.mins} min</td><td class="small">${d(r.first)} to ${d(r.last)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Hardest cases</h3><div class="scroll"><table><thead><tr><th>Case</th><th>Attempts</th><th>Critical miss</th><th>Clean</th></tr></thead><tbody>
+     ${hard.map(([p, b]) => `<tr><td>${esc(CBY.get(+p)?.title || p)}</td><td class="num">${b.n}</td><td class="num s-miss">${Math.round(b.fail / b.n * 100)}%</td><td class="num s-ok">${Math.round(b.pass / b.n * 100)}%</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+   ${flagFiles.length ? `<div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Flagged keys</h3><ul style="margin:0;padding-left:20px">${flagFiles.flatMap(r => Object.entries(r.flags).map(([p, f]) => `<li><b>${esc(f.title || CBY.get(+p)?.title || p)}</b> <span class="muted small">(${esc(r.code)})</span><br>${esc(f.text)}</li>`)).join("")}</ul></div>` : ""}`;
+  const take = files => Promise.all([...files].map(f => f.text().then(t => { try { const j = JSON.parse(t); if (j.app === "ECGainz" && j.code) { RES = RES.filter(x => !(x.code === j.code && x.kind === j.kind)); RES.push(j); } } catch (e) {} }))).then(renderResults);
+  $("rf").onchange = e => take(e.target.files);
+  const dr = $("drop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files); };
+  if ($("clr")) $("clr").onclick = () => { RES = []; renderResults(); };
+  if ($("csv")) $("csv").onclick = () => {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, head = ["code", "workout", "date", "case_order", "ptb", "case_title", "kind", "verdict", "score_pct", "seconds", "entered", "answers"];
+    const lines = [head.join(",")]; learners.forEach(r => r.sessions.forEach(s => s.results.forEach((x, k) => lines.push([r.code, s.wk, s.at ? new Date(s.at).toISOString().slice(0, 10) : "", k + 1, x.ptb, CBY.get(x.ptb)?.title, CBY.get(x.ptb)?.kind, x.verdict, x.pct, x.secs, (x.entered || []).map(stmt).join("; "), JSON.stringify(x.answers || {})].map(q).join(",")))));
+    download(`ECGainz_pilot_results_${new Date().toISOString().slice(0, 10)}.csv`, lines.join("\n"), "text/csv");
+  };
+}
+
+/* ---------- tabs ---------- */
+function show(v) {
+  if (v !== "signin" && (!USER || !ROLES[roleOf(USER.code)].tabs.includes(v))) v = USER ? ROLES[roleOf(USER.code)].tabs[0] : "signin";
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
+  document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
+  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "editor") renderEditor(); if (v === "results") renderResults();
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show(b.dataset.v));
+
+/* ---------- sign-in and roles ---------- */
+const ROLES = { P: { name: "Learner", tabs: ["workout", "review", "about"] }, E: { name: "Editor", tabs: ["editor", "about"] }, A: { name: "Admin", tabs: ["workout", "review", "editor", "results", "about"] } };
+const PINH = {"P01": "9291cf4d479a326d68a49e57", "P02": "ead290ba77e313ab115e3a3a", "P03": "3d63ae4353c247efb4013196", "P04": "e9f1b639eb671086176cc735", "P05": "b4ce3404386afafa786a6e41", "P06": "c4e3484561cb4b41e4a290c2", "P07": "20106f0ecaf29a6ad55b508d", "P08": "c6c519a05c0d3a432a5997d2", "P09": "d6cf99dbaac483a3f03d74c5", "P10": "91d0f033ab41d6adc29f5e28", "E01": "2f6065ed6dd6942db717b724", "E02": "5da502b601818c1761e91e6f", "E03": "2fa0fdd516c15c06447f5532", "E04": "0f12e90a6f210d5f694461cb", "E05": "f4e69ad636d7a28f38932a1f", "ADMIN": "80670446de2cf693fd2a07dd"};
+let USER = null; try { USER = JSON.parse(localStorage.getItem("ecgainz.user")); if (USER && !PINH[USER.code]) USER = null; } catch (e) {}
+function roleOf(code) { return code === "ADMIN" ? "A" : code[0]; }
+function sha256(str) {
+  const K = [], H0 = []; let n = 2, c = 0;
+  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
+  while (c < 64) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (c < 8) H0[c] = frac(Math.pow(n, 1 / 2)); K[c++] = frac(Math.pow(n, 1 / 3)); } n++; }
+  const b = new TextEncoder().encode(str), l = b.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6); m.set(b); m[l] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(m.length - 4, l * 8); const h = H0.slice(), w = new Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < m.length; o += 64) {
+    for (let t = 0; t < 16; t++) w[t] = dv.getUint32(o + t * 4);
+    for (let t = 16; t < 64; t++) { const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10); w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0; }
+    let [A, B, C, D, E, F, G, Hh] = h;
+    for (let t = 0; t < 64; t++) { const t1 = (Hh + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + K[t] + w[t]) | 0, t2 = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0; Hh = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0; }
+    [A, B, C, D, E, F, G, Hh].forEach((v, k) => h[k] = (h[k] + v) | 0);
+  }
+  return h.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+function applyRole() {
+  document.body.classList.toggle("out", !USER);
+  document.body.classList.toggle("roleE", !!USER && roleOf(USER.code) === "E");
+  $("whoami").textContent = USER ? USER.code : "";
+  const allowed = USER ? ROLES[roleOf(USER.code)].tabs : [];
+  document.querySelectorAll("nav.tabs button").forEach(b => b.hidden = !allowed.includes(b.dataset.v));
+}
+function home() { applyRole(); if (!USER) return show("signin"); setSound(); show(ROLES[roleOf(USER.code)].tabs[0]); }
+$("sif").onsubmit = e => { e.preventDefault(); const c = $("sic").value.trim().toUpperCase(), pin = $("sip").value.trim(), m = $("sim");
+  if (!PINH[c]) { m.className = "msg err"; m.textContent = "That code isn't on the pilot list. Check it and try again."; return; }
+  if (!/^\d{4}$/.test(pin) || sha256(`ecgainz-v05:${c}:${pin}`).slice(0, 24) !== PINH[c]) { m.className = "msg err"; m.textContent = "Code and PIN don't match. Check your PIN and try again."; return; }
+  USER = { code: c }; localStorage.setItem("ecgainz.user", JSON.stringify(USER)); $("sip").value = ""; m.textContent = ""; loadState(c); W = null; RV = null; home(); };
+$("so").onclick = () => { USER = null; localStorage.removeItem("ecgainz.user"); S = fresh(); W = null; RV = null; home(); };
+if (USER) loadState(USER.code);
+setSound(); home();
+}
+</script>
+</body>
+</html>
