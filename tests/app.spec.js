@@ -105,16 +105,16 @@ test("random workouts finish with no errors, export, and load in the admin Resul
 
   // Review lists every workout, and a past workout opens with its ECGs.
   await page.locator('nav.tabs button[data-v="review"]').click();
-  await expect(page.locator("ol.hist .hrow")).toHaveCount(workouts);
-  await page.locator("ol.hist .hrow").first().click();
-  await page.locator("details[data-p] summary").first().click();
-  await expect(page.locator(".rv-ecg svg").first()).toBeVisible();
+  await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(workouts);
+  await page.locator("#v-review ol.hist .hrow").first().click();
+  await page.locator("#v-review details[data-p] summary").first().click();
+  await expect(page.locator("#v-review .rv-ecg svg").first()).toBeVisible();
   await page.locator("#rvb").click();
 
   // Progress survives a reload.
   await page.reload();
   await page.locator('nav.tabs button[data-v="review"]').click();
-  await expect(page.locator("ol.hist .hrow")).toHaveCount(workouts);
+  await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(workouts);
 
   // Export (desktop only: phones open the share sheet instead of downloading).
   if (!isPhone(testInfo)) {
