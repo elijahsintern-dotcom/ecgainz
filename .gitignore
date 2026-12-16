@@ -1,0 +1,12 @@
+# Never upload these: pilot PINs and the personal O'Keefe build stay on Elijah's Mac only.
+PILOT-CODES.md
+*PILOT-CODES*
+personal-okeefe/
+*okeefe*
+*OKeefe*
+_to_delete/
+
+# Test tooling
+node_modules/
+test-results/
+playwright-report/
