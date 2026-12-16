@@ -168,3 +168,43 @@ test("on a phone, tapping the ECG opens it full screen and it closes again", asy
   await expect(page.locator("#cf")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Answers one case with no findings and the first option of each next-step question.
+async function doCase(page) {
+  await expect(page.locator(".casehead")).toBeVisible();
+  await page.locator("#cf").click();
+  const sets = page.locator("#stage fieldset.dq"), q = await sets.count();
+  for (let i = 0; i < q; i++) await sets.nth(i).locator("label.opt").first().click();
+  if (q) await page.locator("#cd").click();
+  await expect(page.locator("#stage .verdict")).toBeVisible();
+}
+
+test("a workout left half-way still shows in Review and the export", async ({ page }, testInfo) => {
+  const errors = await as(page, "P01");
+  await page.locator("#go").click();
+  await doCase(page); await page.locator("#nx").click();
+  await doCase(page);
+  // Leave mid-workout: reload drops the workout in progress.
+  await page.reload();
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  const rows = page.locator("#v-review ol.hist .hrow");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("stopped after 2 of 5");
+  await rows.first().click();
+  await expect(page.locator("#v-review ol.sess > li")).toHaveCount(2);
+  await page.locator("#rvb").click();
+  // A finished workout after it is logged once, with all its cases.
+  await page.locator('nav.tabs button[data-v="workout"]').click();
+  await page.locator("#go").click();
+  for (let k = 0; k < 5; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await expect(page.getByRole("heading", { name: "Workout done" })).toBeVisible();
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).not.toContainText("stopped after");
+  if (!isPhone(testInfo)) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#exp").click()]);
+    const j = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    expect(j.sessions.map(s => s.results.length)).toEqual([2, 5]);
+  }
+  expect(errors).toEqual([]);
+});

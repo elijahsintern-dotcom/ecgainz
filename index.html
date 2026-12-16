@@ -654,8 +654,14 @@ function finishCase(c) {
   const r = W.cur; r.stage = "fb"; r.score = scoreCase(c, r.entered, r.answers);
   const sc = r.score, cd = card(c.ptb);
   cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), keyVersion: c.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id) });
-  schedule(c.ptb, sc.verdict); W.res.push({ ptb: c.ptb, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); save();
+  schedule(c.ptb, sc.verdict); W.res.push({ ptb: c.ptb, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); logSession();
   renderWorkout(); cue(sc.verdict);
+}
+// Log the workout after every finished case, so a workout left half-way still shows in Review and the export.
+function logSession() {
+  const entry = { wk: W.wk, day: S.day, at: Date.now(), planned: W.q.length, results: W.res.map(x => ({ ptb: x.ptb, verdict: x.verdict, pct: Math.round(x.pct * 100), secs: x.secs, entered: x.entered, answers: x.answers, due: x.due })) };
+  if (W.si == null) { S.sessions.push(entry); W.si = S.sessions.length - 1; } else S.sessions[W.si] = entry;
+  save();
 }
 const KINDNAME = { normal: "Normal ECG", borderline: "Borderline ECG", abnormal: "Abnormal ECG" };
 function measLine(m) {
@@ -689,9 +695,8 @@ function renderFeedback(c) {
   $("nx").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
 }
 function renderSummary() {
-  const R = W.res;
-  if (!W.logged) { S.sessions.push({ wk: W.wk, day: S.day, at: Date.now(), results: R.map(x => ({ ptb: x.ptb, verdict: x.verdict, pct: Math.round(x.pct * 100), secs: x.secs, entered: x.entered, answers: x.answers, due: x.due })) }); save(); W.logged = true; }
-  renderSession(S.sessions.length - 1, $("v-workout"), true);
+  if (W.si == null) logSession();
+  renderSession(W.si, $("v-workout"), true);
   scrollTo({ top: 0 });
 }
 
@@ -716,6 +721,7 @@ function sessStats(ss, fx = []) {
   const R = ss.results;
   return { n: R.length, clean: R.filter(x => x.verdict === "pass").length, fails: R.filter(x => x.verdict === "fail").length, fixed: fx.filter(Boolean).length, mins: Math.max(1, Math.round(R.reduce((a, x) => a + (x.secs || 0), 0) / 60)) };
 }
+const stopped = ss => ss.planned && ss.results.length < ss.planned ? `stopped after ${ss.results.length} of ${ss.planned}` : "";
 const notes = st => [st.fails ? `<span class="s-miss">${st.fails} critical miss${st.fails === 1 ? "" : "es"}</span>` : "", st.fixed ? `<span class="s-ok">✓ ${st.fixed} fixed</span>` : ""].filter(Boolean).join("");
 /* clean sweep: every case in the workout clean. Streak = consecutive clean sweeps ending at the latest workout. */
 function sweepStreak() { let n = 0; for (let i = S.sessions.length - 1; i >= 0; i--) { const r = S.sessions[i].results; if (r.length && r.every(x => x.verdict === "pass")) n++; else break; } return n; }
@@ -741,7 +747,7 @@ function renderReview() {
   <div class="kpis"><div class="kpi"><b>${list.length}</b><span>workouts</span></div><div class="kpi"><b>${all.filter(x => x.verdict === "pass").length}<small>/${all.length}</small></b><span>clean cases</span></div><div class="kpi"><b>${fixedN}<small>/${everFailed}</small></b><span>critical misses fixed</span></div></div>
   ${groups.map(([m, idx]) => `<h3 class="month">${esc(m)}</h3><ol class="hist">${idx.map(i => { const ss = list[i], st = sessStats(ss, FX.out[i]), [d1, d2] = fmtDay(ss);
     return `<li><button class="hrow" data-s="${i}"><span class="date"><small>${esc(d1)}</small><b>${esc(d2)}</b></span>
-      <span class="mid"><span class="wt">Workout ${ss.wk} <span class="mins">${st.mins} min</span></span>${miniStrip(ss.results.map(x => x.verdict), FX.out[i])}</span>
+      <span class="mid"><span class="wt">Workout ${ss.wk} <span class="mins">${st.mins} min${stopped(ss) ? `, ${stopped(ss)}` : ""}</span></span>${miniStrip(ss.results.map(x => x.verdict), FX.out[i])}</span>
       <span class="tally${st.clean === st.n ? " sweep" : ""}">${st.clean === st.n ? sticker() : ""}<span class="tl"><b>${st.clean}<small>/${st.n}</small></b><span>clean</span></span></span>
       <svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       ${notes(st) ? `<span class="notes">${notes(st)}</span>` : ""}</button></li>`; }).join("")}</ol>`).join("")}
@@ -767,7 +773,7 @@ function renderSession(i, V = $("v-review"), done = false) {
   const ss = S.sessions[i], fx = fixedMap().out[i], st = sessStats(ss, fx), streak = sweepStreak();
   const back = d => { if (d == null) return ""; const k = d - S.day; return k <= 0 ? "back next workout" : k === 1 ? "back tomorrow" : `back in ${k} days`; };
   V.innerHTML = `${done ? "" : `<button class="ghost back" id="rvb"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>All workouts</button>`}
-   <div class="shead"><div><h2 class="h2">${done ? "Workout done" : `Workout ${ss.wk}`}</h2><p class="lead">${done ? `Workout ${ss.wk}, ${st.mins} min. ${st.clean === st.n ? "These cases will come back in a few days to keep them fresh." : "Partial and missed cases come back first."}` : `${esc(fmtLong(ss))}, ${st.mins} min`}</p></div>
+   <div class="shead"><div><h2 class="h2">${done ? "Workout done" : `Workout ${ss.wk}`}</h2><p class="lead">${done ? `Workout ${ss.wk}, ${st.mins} min. ${st.clean === st.n ? "These cases will come back in a few days to keep them fresh." : "Partial and missed cases come back first."}` : `${esc(fmtLong(ss))}, ${st.mins} min${stopped(ss) ? `, ${stopped(ss)}` : ""}`}</p></div>
    ${st.clean === st.n ? sticker(done && streak > 1 ? streak : 0, true) : ""}</div>
    <div class="sesshead">${miniStrip(ss.results.map(x => x.verdict), fx, 44)}</div>
    <div class="kpis"><div class="kpi"><b class="${st.clean === st.n ? "s-ok" : ""}">${st.clean}<small>/${st.n}</small></b><span>clean</span></div><div class="kpi"><b class="${st.fails ? "s-miss" : ""}">${st.fails}</b><span>critical miss${st.fails === 1 ? "" : "es"}</span></div><div class="kpi"><b class="${st.fixed ? "s-ok" : ""}">${st.fixed}</b><span>fixed from earlier</span></div></div>
