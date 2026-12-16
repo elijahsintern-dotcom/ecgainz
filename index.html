@@ -755,14 +755,38 @@ function renderReview() {
    ${TOPICS.map(t => { const [g, m] = T[t] || [0, 0], p = m ? g / m : null; return `<div class="bar"><span>${esc(t)}</span><div class="trk">${p === null ? "" : `<div class="fill" style="width:${Math.max(3, p * 100)}%;background:${col(p)}"></div>`}</div><span class="v">${p === null ? `<span class="small muted">–</span>` : Math.round(p * 100) + "%"}</span></div>`; }).join("")}</div>`;
   V.insertAdjacentHTML("beforeend", `<div class="card exportc"><h3 style="margin:0 0 6px;font-size:22px">Send your results</h3>
     <p class="small muted" style="margin:0 0 12px">At the end of the pilot, export your results and send the file to Elijah. It holds your code and your answers, nothing else.</p>
-    <button class="pri" id="exp">Export my results</button></div>`);
+    <div class="row"><button class="pri" id="exp">Export my results</button><button class="ghost" id="rsb">Restore from a file</button></div>
+    <label class="sr" for="rsf">Restore file</label><input type="file" id="rsf" accept=".json,application/json" hidden>
+    <p class="small muted" id="rsm" role="status" style="margin:10px 0 0">Lost your progress? Restore it from a file you exported earlier.</p></div>`);
   $("exp").onclick = () => exportMine("results");
+  wireRestore();
   V.querySelectorAll(".hrow").forEach(b => b.onclick = () => { RV = +b.dataset.s; renderReview(); scrollTo({ top: 0 }); });
 }
 function exportMine(kind) {
   const out = { app: "ECGainz", version: APPV, kind, code: USER.code, exported: new Date().toISOString(), start: S.start, day: S.day, sessions: S.sessions, cards: S.cards, flags: S.flags };
   if (kind === "keys") out.edits = S.edits;
   download(`ECGainz_${USER.code}_${kind}_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out), "application/json");
+}
+// Restore replaces this device's progress with an exported file. Only a file with the signed-in code is accepted.
+function wireRestore() {
+  $("rsb").onclick = () => $("rsf").click();
+  $("rsf").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) $("rsm").textContent = restoreMine(await f.text()); };
+}
+function restoreMine(text) {
+  let j; try { j = JSON.parse(text); } catch (e) { j = null; }
+  if (!j || j.app !== "ECGainz" || !j.code || !Array.isArray(j.sessions) || typeof j.cards !== "object") return "That isn't an ECGainz export file, so nothing changed.";
+  if (j.code !== USER.code) return `That file belongs to ${j.code}. Sign in as ${j.code} to restore it. Nothing changed.`;
+  const nS = S.sessions.length, nF = Object.keys(S.flags).length, fF = Object.keys(j.flags || {}).length;
+  if ((nS || nF || Object.keys(S.cards).length) && !confirm(`Replace this device's progress with the file?\n\nThis device: ${nS} workout${nS === 1 ? "" : "s"}, ${nF} flag${nF === 1 ? "" : "s"}.\nThe file (${String(j.exported || "").slice(0, 10)}): ${j.sessions.length} workout${j.sessions.length === 1 ? "" : "s"}, ${fF} flag${fF === 1 ? "" : "s"}.${nS > j.sessions.length || nF > fF ? "\n\nThis device has more than the file. Anything not in the file will be lost." : ""}`)) return "Nothing changed.";
+  const keep = { sound: S.sound, edits: S.edits };
+  S = Object.assign(fresh(), keep, { start: j.start || null, day: j.day || 0, cards: j.cards || {}, sessions: j.sessions, flags: j.flags || {} });
+  if (j.edits && roleOf(USER.code) === "A") S.edits = j.edits;
+  S.wk = S.sessions.reduce((m, x) => Math.max(m, x.wk || 0), 0); S.nbNext = S.wk + 1;
+  if (S.start) S.dayOff = Math.max(0, S.day - Math.round((midnight(Date.now()) - S.start) / 864e5));
+  syncDay(); save(); W = null; RV = null;
+  const msg = roleOf(USER.code) === "E" ? `Restored ${fF} flag${fF === 1 ? "" : "s"} from the file.` : `Restored ${S.sessions.length} workout${S.sessions.length === 1 ? "" : "s"}${fF ? ` and ${fF} flag${fF === 1 ? "" : "s"}` : ""} from the file.`;
+  show(roleOf(USER.code) === "E" ? "editor" : "review"); if ($("rsm")) $("rsm").textContent = msg;
+  return msg;
 }
 async function download(name, text, type) {
   const blob = new Blob([text], { type });
@@ -803,7 +827,7 @@ function renderEditor() {
   const c = eff(EDsel), d = EDdraft;
   const isE = USER && roleOf(USER.code) === "E";
   $("v-editor").innerHTML = `<h2 class="h2">${isE ? "Review the answer keys" : "Editor"}</h2><p class="lead">${isE ? "Check each case's key and next-step answer. If anything is wrong or arguable, flag it with a comment. Keys stay fixed during the pilot; your flags are reviewed afterwards." : "Edit tiers, findings and next-step answers, then approve each case. When all are approved, export the keys and send them to Elijah to freeze into the pilot build."}</p>
-  <div class="row edbar"><span class="small muted">${isE ? `${Object.keys(S.flags).length} flag${Object.keys(S.flags).length === 1 ? "" : "s"} saved` : `${D.cases.filter(x => eff(x.ptb).status.startsWith("Approved")).length} of ${D.cases.length} approved`}</span><span class="sp"></span><button id="edx">${isE ? "Export my flags" : "Export approved keys"}</button></div>
+  <div class="row edbar"><span class="small muted">${isE ? `${Object.keys(S.flags).length} flag${Object.keys(S.flags).length === 1 ? "" : "s"} saved` : `${D.cases.filter(x => eff(x.ptb).status.startsWith("Approved")).length} of ${D.cases.length} approved`}</span><span class="sp"></span><button id="edx">${isE ? "Export my flags" : "Export approved keys"}</button>${isE ? `<button class="ghost" id="rsb">Restore from a file</button><label class="sr" for="rsf">Restore file</label><input type="file" id="rsf" accept=".json,application/json" hidden>` : ""}</div>${isE ? `<p class="small muted" id="rsm" role="status"></p>` : ""}
   
   <div class="ed"><div class="elist">${D.cases.map(x => { const e = eff(x.ptb); return `<button data-p="${x.ptb}" aria-current="${x.ptb === EDsel}"><span>${esc(x.title)}</span><small>${esc(KINDNAME[x.kind])}, ${e.status.startsWith("Approved") ? `<b class="s-ok">approved</b>` : "draft"}${S.flags[x.ptb] ? `, <b class="s-miss">flagged</b>` : ""}</small></button>`; }).join("")}</div>
   <div class="card"><div class="row"><h3 style="margin:0;font-size:24px">${esc(c.title)}</h3><span class="sp"></span><span class="status ${d.status.startsWith("Approved") ? "s-ok" : "s-part"}">${esc(d.status)}</span></div>
@@ -836,6 +860,7 @@ function renderEditor() {
   $("rv").onclick = () => { delete S.edits[EDsel]; save(); EDdraft = null; renderEditor(); };
   $("flagb").onclick = () => { const t = $("flagt").value.trim(); if (t) S.flags[EDsel] = { text: t, at: Date.now(), title: c.title, keyVersion: c.version }; else delete S.flags[EDsel]; save(); renderEditor(); };
   $("edx").onclick = () => exportMine(isE ? "flags" : "keys");
+  if (isE) wireRestore();
 }
 
 /* ---------- admin results ---------- */
