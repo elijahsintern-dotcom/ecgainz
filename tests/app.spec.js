@@ -168,3 +168,119 @@ test("on a phone, tapping the ECG opens it full screen and it closes again", asy
   await expect(page.locator("#cf")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Answers one case with no findings and the first option of each next-step question.
+async function doCase(page) {
+  await expect(page.locator(".casehead")).toBeVisible();
+  await page.locator("#cf").click();
+  const sets = page.locator("#stage fieldset.dq"), q = await sets.count();
+  for (let i = 0; i < q; i++) await sets.nth(i).locator("label.opt").first().click();
+  if (q) await page.locator("#cd").click();
+  await expect(page.locator("#stage .verdict")).toBeVisible();
+}
+
+test("a workout left half-way still shows in Review and the export", async ({ page }, testInfo) => {
+  const errors = await as(page, "P01");
+  await page.locator("#go").click();
+  await doCase(page); await page.locator("#nx").click();
+  await doCase(page);
+  // Leave mid-workout: reload drops the workout in progress.
+  await page.reload();
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  const rows = page.locator("#v-review ol.hist .hrow");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("stopped after 2 of 5");
+  await rows.first().click();
+  await expect(page.locator("#v-review ol.sess > li")).toHaveCount(2);
+  await page.locator("#rvb").click();
+  // A finished workout after it is logged once, with all its cases.
+  await page.locator('nav.tabs button[data-v="workout"]').click();
+  await page.locator("#go").click();
+  for (let k = 0; k < 5; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await expect(page.getByRole("heading", { name: "Workout done" })).toBeVisible();
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).not.toContainText("stopped after");
+  if (!isPhone(testInfo)) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#exp").click()]);
+    const j = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    expect(j.sessions.map(s => s.results.length)).toEqual([2, 5]);
+  }
+  expect(errors).toEqual([]);
+});
+
+// Gets a learner's export file: the real download on desktop, the same fields from storage on phones.
+async function exportFile(page, testInfo, name) {
+  const file = testInfo.outputPath(name);
+  if (!isPhone(testInfo)) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#exp").click()]);
+    await dl.saveAs(file);
+  } else {
+    const j = await page.evaluate(() => { const S = JSON.parse(localStorage.getItem("ecgainz.pilot.P01")); return { app: "ECGainz", version: "0.5", kind: "results", code: "P01", exported: new Date().toISOString(), start: S.start, day: S.day, sessions: S.sessions, cards: S.cards, flags: S.flags }; });
+    fs.writeFileSync(file, JSON.stringify(j));
+  }
+  return file;
+}
+
+test("a learner can restore their progress from an exported file", async ({ page }, testInfo) => {
+  const errors = await as(page, "P01");
+  await page.locator("#go").click();
+  for (let k = 0; k < 5; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  const file = await exportFile(page, testInfo, "P01.json");
+  const rows = page.locator("#v-review ol.hist .hrow");
+
+  // Browser data cleared: nothing left on the device.
+  await page.evaluate(() => localStorage.removeItem("ecgainz.pilot.P01"));
+  await page.reload();
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  await expect(rows).toHaveCount(0);
+
+  // Restore onto an empty device needs no confirmation.
+  await page.locator("#rsf").setInputFiles(file);
+  await expect(page.locator("#rsm")).toContainText("Restored 1 workout");
+  await expect(rows).toHaveCount(1);
+  await page.locator('nav.tabs button[data-v="workout"]').click();
+  await expect(page.locator("#v-workout")).toContainText("1 workout done");
+
+  // Someone else's file is refused.
+  const other = testInfo.outputPath("P02.json");
+  fs.writeFileSync(other, fs.readFileSync(file, "utf8").replace('"code":"P01"', '"code":"P02"'));
+  await page.locator('nav.tabs button[data-v="review"]').click();
+  await page.locator("#rsf").setInputFiles(other);
+  await expect(page.locator("#rsm")).toContainText("belongs to P02");
+  // Not an export file at all.
+  const junk = testInfo.outputPath("junk.json"); fs.writeFileSync(junk, "{\"hello\":1}");
+  await page.locator("#rsf").setInputFiles(junk);
+  await expect(page.locator("#rsm")).toContainText("isn't an ECGainz export file");
+  await expect(rows).toHaveCount(1);
+
+  // With progress on the device, restore asks first; saying no changes nothing.
+  let asked = "";
+  page.once("dialog", d => { asked = d.message(); d.dismiss(); });
+  await page.locator("#rsf").setInputFiles(file);
+  await expect(page.locator("#rsm")).toContainText("Nothing changed");
+  expect(asked).toContain("Replace this device's progress");
+  page.once("dialog", d => d.accept());
+  await page.locator("#rsf").setInputFiles(file);
+  await expect(page.locator("#rsm")).toContainText("Restored 1 workout");
+  await expect(rows).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("an editor can restore their flags from an exported file", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Export downloads only on desktop");
+  const errors = await as(page, "E01");
+  await page.locator("#flagt").fill("Test flag for restore.");
+  await page.locator("#flagb").click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#edx").click()]);
+  const file = testInfo.outputPath("E01.json"); await dl.saveAs(file);
+  await page.evaluate(() => localStorage.removeItem("ecgainz.pilot.E01"));
+  await page.reload();
+  await expect(page.locator(".edbar")).toContainText("0 flags saved");
+  await page.locator("#rsf").setInputFiles(file);
+  await expect(page.locator("#rsm")).toContainText("Restored 1 flag");
+  await expect(page.locator(".edbar")).toContainText("1 flag saved");
+  await expect(page.locator("#flagt")).toHaveValue("Test flag for restore.");
+  expect(errors).toEqual([]);
+});
