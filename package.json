@@ -1,0 +1,13 @@
+{
+  "name": "ecgainz-tests",
+  "private": true,
+  "description": "Automated checks for ECGainz. The app itself needs no build step.",
+  "scripts": {
+    "test": "node --test tests/data.test.js",
+    "test:browser": "playwright test",
+    "test:all": "node --test tests/data.test.js && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}
