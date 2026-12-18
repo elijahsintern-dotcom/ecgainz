@@ -20,4 +20,4 @@ Pack files never go in this repo or on the Pages site (see `docs/adr/0001`). Kee
 
 ## Credits
 
-Findings list adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (J Am Coll Cardiol 2007;49:1128-35) with ECGainz extensions. Zip handling: fflate (MIT). Typeface: Archivo, SIL Open Font License. Each pack carries its own sources and licence.
+Findings list adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (J Am Coll Cardiol 2007;49:1128-35) with ECGainz extensions. Zip handling: fflate (MIT). Typeface: Roboto, SIL Open Font License (ROBOTO-LICENSE.txt). Each pack carries its own sources and licence.
