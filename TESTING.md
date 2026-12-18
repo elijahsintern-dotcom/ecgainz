@@ -1,13 +1,13 @@
 # Testing ECGainz
 
-The app itself has no build step. These checks only run on a computer or on GitHub; learners never see them.
+The app has no build step. These checks run on a computer or on GitHub only.
 
 ## What runs
 
-- **Data and matcher checks** (`tests/data.test.js`, plain Node, about 1 second): every case has a full 12-lead and rhythm strip, every key finding exists, half and full credit don't overlap, next-step answers and unsafe options are valid, every finding and alias matches back to itself, no alias is shared, typos can't flip left/right or I/II, the built-in SHA-256 for PINs is correct, and the code list is P01-P10, E01-E05 and ADMIN.
-- **Browser tests** (`tests/app.spec.js`, Playwright) in Chrome, Firefox, Safari's engine (WebKit), an iPhone-sized WebKit and an Android-sized Chrome: sign-in rejection, tabs per role, editor flags and export, random workouts that deliberately pick unsafe options, Review history, progress surviving a reload, results export, the admin Results tab and CSV, the one-normal-or-borderline rule, full-screen ECG on phones, a workout left half-way showing in Review and the export, and restoring a learner's progress or an editor's flags from an exported file.
+- **Data checks** (`tests/data.test.js`, plain Node, about 1 second): the core findings list is sound; every finding and alias matches back to itself, no alias is shared, typos can't flip left/right or I/II; no pack file or case data sits in the repo; pack files write and read back (signal and image cases); non-pack files and broken packs are refused with a reason (unknown findings, full and half credit overlapping, bad next-step answers, unsafe right answers, approved keys with no approver, missing media); a pack can add findings but not redefine core ones; importing tells add, update (new, changed, retired cases, critical findings changed), same version and older version apart.
+- **Browser tests** (`tests/app.spec.js`, Playwright) in Chrome, Firefox, Safari's engine (WebKit), an iPhone-sized WebKit and an Android-sized Chrome: no sign-in and an empty app asking for a pack; importing, refusing junk, repeats and older versions, updating a pack, forks as separate packs, packs surviving a reload, switching packs off and removing one while history stays; random workouts across two packs that pick unsafe options, with Review by pack; the one-normal-or-borderline rule; switched-off packs staying out of workouts; draft key status shown; full-screen ECG on phones; a workout left half-way showing in Review.
 
-They run on GitHub automatically on every push (the Actions tab). No real PINs are used: the browser tests set the signed-in code directly.
+All tests use made-up packs from `tests/fixture.js` (signals drawn from a formula), so no real pack is needed. They run on GitHub on every push (the Actions tab).
 
 ## Run them yourself
 
@@ -16,7 +16,3 @@ npm install
 npx playwright install
 npm run test:all
 ```
-
-## When the approved keys are locked in
-
-The test "every key is still marked as a draft" will fail on purpose. Change it to expect "Approved" at that point.

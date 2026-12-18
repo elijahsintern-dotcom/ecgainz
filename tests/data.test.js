@@ -1,13 +1,16 @@
 // Run with: node --test tests/
-// Checks the case data, the answer keys and the finding matcher. No browser needed.
+// Checks the core findings list, the finding matcher and the pack file format. No browser needed.
 const test = require("node:test"), assert = require("node:assert/strict");
-const crypto = require("crypto");
-const { loadData, M, loadSignin } = require("./load");
+const fs = require("fs"), path = require("path");
+const { FINDINGS, M, P, fflate, ROOT } = require("./load");
+const { makePack } = require("./fixture");
 
-const D = loadData();
+const D = { findings: FINDINGS };
 const FBY = new Map(D.findings.map(f => [f.id, f]));
 const IDX = M.build(D.findings);
-const LEADS = ["I", "II", "III", "AVR", "AVL", "AVF", "V1", "V2", "V3", "V4", "V5", "V6"];
+const unzip = b => fflate.unzipSync(new Uint8Array(b));
+const rezip = (files, edit) => { const j = JSON.parse(new TextDecoder().decode(files["pack.json"])); edit(j); return fflate.zipSync({ ...files, "pack.json": new TextEncoder().encode(JSON.stringify(j)) }); };
+const read = b => P.read(b, fflate, FINDINGS);
 
 test("findings: unique ids, valid tiers, statement present", () => {
   assert.equal(FBY.size, D.findings.length, "duplicate finding id");
@@ -18,76 +21,79 @@ test("findings: unique ids, valid tiers, statement present", () => {
   }
 });
 
-test("cases: unique PTB ids, known kind, complete ECG", () => {
-  const ids = new Set(D.cases.map(c => c.ptb));
-  assert.equal(ids.size, D.cases.length, "duplicate case");
-  for (const c of D.cases) {
-    assert.ok(["normal", "borderline", "abnormal"].includes(c.kind), `${c.ptb}: kind ${c.kind}`);
-    assert.ok(c.title && c.stem, `${c.ptb}: missing title or stem`);
-    assert.ok(c.fs > 0, `${c.ptb}: no sample rate`);
-    for (const ld of LEADS) {
-      assert.ok(Array.isArray(c.seg[ld]) && c.seg[ld].length > 0, `${c.ptb}: lead ${ld} missing`);
-      assert.ok(c.seg[ld].every(Number.isFinite), `${c.ptb}: lead ${ld} has non-numbers`);
-    }
-    assert.ok(Array.isArray(c.strip) && c.strip.length > 0 && c.strip.every(Number.isFinite), `${c.ptb}: rhythm strip bad`);
-    assert.ok(Array.isArray(c.notes), `${c.ptb}: notes not a list`);
-    assert.ok(Array.isArray(c.stmts), `${c.ptb}: stmts not a list`);
+test("the app ships no packs: no pack files or case data in the repo outside the tests", () => {
+  const bad = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if ([".git", "node_modules", "test-results", "playwright-report"].includes(e.name)) continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.ecgpack$/i.test(e.name) || e.name === "data.js") bad.push(path.relative(ROOT, p));
+  } };
+  walk(ROOT);
+  assert.deepEqual(bad, []);
+});
+
+test("pack: a made-up pack writes and reads back with every case and its signal", () => {
+  const r = read(makePack());
+  assert.ok(r.ok, (r.errors || []).join("; "));
+  assert.equal(r.pack.cases.length, 10);
+  for (const c of r.pack.cases) { assert.equal(c.media.type, "signal"); assert.equal(c.media.seg.V6.length, 250); }
+});
+
+test("pack: an image case keeps its picture", () => {
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a1b30000000049454e44ae426082", "hex");
+  const b = makePack({ cases: cs => [{ ...cs[0], id: "img1", media: { type: "image", bytes: png, mime: "image/png" } }] });
+  const r = read(b);
+  assert.ok(r.ok, (r.errors || []).join("; "));
+  assert.equal(r.pack.cases[0].media.mime, "image/png");
+  assert.deepEqual(Buffer.from(r.pack.cases[0].media.bytes), png);
+});
+
+test("pack: files that aren't packs are refused with a reason", () => {
+  assert.match(read(Buffer.from("hello")).errors[0], /couldn't be opened/);
+  assert.match(read(fflate.zipSync({ "x.txt": new Uint8Array([1]) })).errors[0], /no pack.json/);
+});
+
+test("pack: a pack can't redefine a core finding, but may add its own", () => {
+  const redefine = read(makePack({ findings: [{ id: "M70", statement: "Something else", topic: "Rhythm", tier: "M" }] }));
+  assert.equal(redefine.ok, false);
+  assert.ok(redefine.errors.some(e => /reuses a core finding/.test(e)));
+  const add = read(makePack({ findings: [{ id: "TP1", statement: "Test pack finding", topic: "Rhythm", tier: "I" }], cases: cs => cs.map((c, i) => i ? c : { ...c, key: [...c.key, { id: "TP1", tier: "I", accept: ["TP1"], partial: [], note: "" }] }) }));
+  assert.ok(add.ok, (add.errors || []).join("; "));
+});
+
+test("pack: the checks catch broken keys, questions, status and media", () => {
+  const files = unzip(makePack());
+  const cases = [
+    [j => { j.cases[0].key[0].id = "NOPE"; j.cases[0].key[0].accept = ["NOPE"]; }, /isn't in the findings list/],
+    [j => { j.cases[0].key[0].partial = [j.cases[0].key[0].id]; }, /both full and half credit/],
+    [j => { j.cases[0].decisions[0].answer = 9; }, /answer out of range/],
+    [j => { j.cases[0].decisions[0].unsafe = [0]; }, /right answer is marked unsafe/],
+    [j => { j.cases[0].status = { state: "approved", draftedBy: "x" }; }, /approved key needs/],
+    [j => { j.cases[1].id = j.cases[0].id; }, /id used twice/],
+    [j => { j.cases[0].media.file = "signals/missing.json"; }, /missing from the pack file/],
+    [j => { j.cases[0].kind = "weird"; }, /kind must be/],
+    [j => { j.formatVersion = 99; }, /isn't supported/],
+    [j => { delete j.licence; }, /licence is missing/],
+  ];
+  for (const [edit, re] of cases) {
+    const r = read(rezip(files, edit));
+    assert.equal(r.ok, false, `expected failure for ${re}`);
+    assert.ok(r.errors.some(e => re.test(e)), `${re} not in: ${r.errors.join("; ")}`);
   }
 });
 
-test("case mix: 20 abnormal, 4 normal, 6 borderline", () => {
-  const n = k => D.cases.filter(c => c.kind === k).length;
-  assert.deepEqual([n("abnormal"), n("normal"), n("borderline")], [20, 4, 6]);
-});
-
-test("answer keys: every finding id exists, tiers valid, no duplicates", () => {
-  for (const c of D.cases) {
-    assert.ok(c.key.length > 0, `${c.ptb}: empty key`);
-    const seen = new Set();
-    for (const it of c.key) {
-      assert.ok(FBY.has(it.id), `${c.ptb}: key finding ${it.id} not in findings list`);
-      assert.ok(["C", "I", "M"].includes(it.tier), `${c.ptb}: ${it.id} bad tier`);
-      assert.ok(!seen.has(it.id), `${c.ptb}: ${it.id} twice in key`); seen.add(it.id);
-      assert.ok(Array.isArray(it.accept) && it.accept.includes(it.id), `${c.ptb}: ${it.id} does not accept itself`);
-      assert.ok(Array.isArray(it.partial), `${c.ptb}: ${it.id} partial not a list`);
-      for (const x of [...it.accept, ...it.partial]) assert.ok(FBY.has(x), `${c.ptb}: ${it.id} accepts unknown ${x}`);
-      const both = it.accept.filter(x => it.partial.includes(x));
-      assert.equal(both.length, 0, `${c.ptb}: ${it.id} lists ${both} as both full and half credit`);
-    }
-    assert.ok(Array.isArray(c.extras_ok), `${c.ptb}: extras_ok not a list`);
-    for (const x of c.extras_ok) assert.ok(FBY.has(x), `${c.ptb}: extras_ok has unknown ${x}`);
-  }
-});
-
-test("abnormal cases have at least one non-minor key finding", () => {
-  for (const c of D.cases.filter(c => c.kind === "abnormal"))
-    assert.ok(c.key.some(k => k.tier !== "M"), `${c.ptb}: only minor findings in key`);
-});
-
-test("next-step questions: answer and unsafe options are valid (guards the v0.4 crash)", () => {
-  for (const c of D.cases) {
-    assert.ok(Array.isArray(c.decisions), `${c.ptb}: decisions not a list`);
-    c.decisions.forEach((d, i) => {
-      const where = `${c.ptb} question ${i + 1}`;
-      assert.ok(d.q && Array.isArray(d.options) && d.options.length >= 2, `${where}: needs a question and 2+ options`);
-      assert.ok(Number.isInteger(d.answer) && d.answer >= 0 && d.answer < d.options.length, `${where}: answer out of range`);
-      assert.ok(["critical", "high", "moderate"].includes(d.weight), `${where}: weight ${d.weight}`);
-      assert.ok(d.explain, `${where}: no explanation`);
-      if (d.unsafe !== undefined) {
-        assert.ok(Array.isArray(d.unsafe), `${where}: unsafe must be a list`);
-        for (const u of d.unsafe) {
-          assert.ok(Number.isInteger(u) && u >= 0 && u < d.options.length, `${where}: unsafe option ${u} out of range`);
-          assert.notEqual(u, d.answer, `${where}: the right answer is marked unsafe`);
-        }
-      }
-    });
-  }
-});
-
-test("every key is still marked as a draft pending cardiologist review (until approved keys are locked in)", () => {
-  const notDraft = [...D.cases.filter(c => !/^Draft/.test(c.status)).map(c => c.ptb)];
-  // When approved keys are locked into the build, change this test to expect "Approved".
-  assert.deepEqual(notDraft, []);
+test("pack: importing tells add, update (new, changed, retired cases), same and older apart", () => {
+  const v1 = read(makePack()).pack;
+  assert.equal(P.importPlan(v1, {}).action, "add");
+  assert.equal(P.importPlan(v1, { [v1.id]: v1 }).action, "same");
+  const v2 = read(makePack({ version: 2, cases: cs => [...cs.slice(1).map((c, i) => i === 0 ? { ...c, key: [{ id: "M85", tier: "C", accept: ["M85"], partial: [], note: "" }] } : i === 1 ? { ...c, notes: ["changed note only"], decisions: [] } : c), { ...cs[0], id: "brand-new" }] })).pack;
+  const plan = P.importPlan(v2, { [v1.id]: v1 });
+  assert.equal(plan.action, "update");
+  assert.deepEqual(plan.added, ["brand-new"]);
+  assert.deepEqual(plan.retired, ["ta1"]);
+  assert.deepEqual(plan.changed, ["ta2", "ta3"]);
+  assert.deepEqual(plan.criticalChanged, ["ta2"]);
+  assert.equal(P.importPlan(v1, { [v1.id]: v2 }).action, "older");
 });
 
 test("matcher: every finding's own statement matches back to it", () => {
@@ -140,16 +146,3 @@ test("matcher: suggestions appear after two letters and are capped at six", () =
   assert.equal(M.suggest(IDX, "s").length, 0);
 });
 
-test("sign-in: the app's built-in SHA-256 matches Node's", () => {
-  const { sha256 } = loadSignin();
-  for (const s of ["", "abc", "ecgainz-v05:P01:1234", "x".repeat(200), "naïve ✓"]) {
-    assert.equal(sha256(s), crypto.createHash("sha256").update(s, "utf8").digest("hex"), `mismatch for ${JSON.stringify(s)}`);
-  }
-});
-
-test("sign-in: the code list is P01-P10, E01-E05 and ADMIN", () => {
-  const { PINH } = loadSignin();
-  const want = [...Array(10)].map((_, i) => "P" + String(i + 1).padStart(2, "0")).concat([...Array(5)].map((_, i) => "E0" + (i + 1)), ["ADMIN"]);
-  assert.deepEqual(Object.keys(PINH).sort(), want.sort());
-  for (const h of Object.values(PINH)) assert.match(h, /^[0-9a-f]{24}$/);
-});
