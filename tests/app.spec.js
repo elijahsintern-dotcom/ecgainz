@@ -236,3 +236,66 @@ test("a workout left half-way still shows in Review", async ({ page }) => {
   await expect(rows.first()).not.toContainText("stopped after");
   expect(errors).toEqual([]);
 });
+
+// Clears this browser's ECGainz data, as if the user cleared site data or moved to a new device.
+async function wipe(page) {
+  await page.evaluate(() => new Promise(res => { localStorage.clear(); const r = indexedDB.deleteDatabase("ecgainz"); r.onsuccess = r.onerror = r.onblocked = () => res(); }));
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+}
+
+test("a backup restores history, settings and packs on an empty device, and asks before replacing", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Backups download only on desktop (phones open the share sheet)");
+  const errors = await open(page);
+  await importPack(page, makePack());
+  await page.locator('input[name=mix][value="free"]').check();
+  await tab(page, "workout"); await page.locator("#go").click();
+  for (let k = 0; k < 5; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await tab(page, "packs");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#bkd").click()]);
+  expect(dl.suggestedFilename()).toMatch(/^ECGainz[ _]backup[ _].*\.ecgbackup$/);
+  const file = testInfo.outputPath("b.ecgbackup"); await dl.saveAs(file);
+  await expect(page.locator("#bkm")).toContainText("Backup saved: 1 workout and 1 pack");
+
+  await wipe(page);
+  await tab(page, "review"); await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(0);
+  await tab(page, "packs"); await expect(page.locator(".pk")).toHaveCount(0);
+  await page.locator("#bkf").setInputFiles(file);
+  await expect(page.locator("#bkm")).toContainText("Restored 1 workout");
+  await expect(page.locator(".pk")).toHaveCount(1);
+  await expect(page.locator('input[name=mix][value="free"]')).toBeChecked();
+  await tab(page, "review"); await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(1);
+
+  // With history on the device, restore asks first; Cancel changes nothing.
+  await tab(page, "packs");
+  await page.locator("#bkf").setInputFiles(file);
+  await expect(page.locator(".bkconfirm")).toContainText("Replace this device's history");
+  await page.locator("#bkno").click();
+  await expect(page.locator("#bkm")).toContainText("Nothing changed");
+  await page.locator("#bkf").setInputFiles(file);
+  await page.locator("#bkyes").click();
+  await expect(page.locator("#bkm")).toContainText("Restored 1 workout");
+
+  // A pack file isn't a backup.
+  const junk = testInfo.outputPath("j.ecgbackup"); require("fs").writeFileSync(junk, makePack());
+  await page.locator("#bkf").setInputFiles(junk);
+  await expect(page.locator("#bkm")).toContainText("wasn't restored");
+  expect(errors).toEqual([]);
+});
+
+test("a backup without packs says which pack files to import again", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Backups download only on desktop");
+  const errors = await open(page);
+  await importPack(page, makePack());
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await tab(page, "packs");
+  await page.locator("#bkp").uncheck();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#bkd").click()]);
+  const file = testInfo.outputPath("np.ecgbackup"); await dl.saveAs(file);
+  await wipe(page);
+  await tab(page, "packs");
+  await page.locator("#bkf").setInputFiles(file);
+  await expect(page.locator("#bkm")).toContainText("Still needed: Test pack version 1");
+  await importPack(page, makePack());
+  await tab(page, "review"); await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
