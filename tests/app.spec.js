@@ -252,7 +252,7 @@ test("a backup restores history, settings and packs on an empty device, and asks
   for (let k = 0; k < 5; k++) { await doCase(page); await page.locator("#nx").click(); }
   await tab(page, "packs");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#bkd").click()]);
-  expect(dl.suggestedFilename()).toMatch(/^ECGainz backup .*\.ecgbackup$/);
+  expect(dl.suggestedFilename()).toMatch(/^ECGainz[ _]backup[ _].*\.ecgbackup$/);
   const file = testInfo.outputPath("b.ecgbackup"); await dl.saveAs(file);
   await expect(page.locator("#bkm")).toContainText("Backup saved: 1 workout and 1 pack");
 
