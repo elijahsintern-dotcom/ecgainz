@@ -393,3 +393,102 @@ test("export with edits: a new version updates this device; a new pack based on 
   await expect(page.locator(".pked")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// Draws a box on the page being cut up, from (x0, y0) to (x1, y1) as fractions of the page.
+async function drawBox(page, x0, y0, x1, y1) {
+  await expect(page.locator("#mkimg")).toBeVisible();
+  await page.locator("#mkpage").evaluate(e => e.scrollIntoView({ block: "center" }));
+  const b = await page.locator("#mkimg").boundingBox();
+  await page.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await page.mouse.down();
+  await page.mouse.move(b.x + b.width * (x0 + x1) / 2, b.y + b.height * (y0 + y1) / 2);
+  await page.mouse.move(b.x + b.width * x1, b.y + b.height * y1); await page.mouse.up();
+}
+
+test("make a pack: cut cases from a picture and a PDF, write keys, save the pack file", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Making packs is tested on desktop (box drawing with a mouse, file downloads)");
+  const { png, pdf } = require("./scans");
+  const errors = await open(page);
+  await tab(page, "packs");
+  await page.locator("#npnew").click();
+  await page.locator("#npgo").click();
+  await expect(page.locator("#npc")).toContainText("Give the pack a title and your name");
+  await page.locator("#np-title").fill("Ward ECGs"); await page.locator("#np-author").fill("Tester");
+  await page.locator("#npgo").click();
+  await expect(page.getByRole("heading", { name: "Add cases to Ward ECGs" })).toBeVisible();
+
+  await page.locator("#mkf").setInputFiles([{ name: "scan.png", mimeType: "image/png", buffer: png() }, { name: "book.pdf", mimeType: "application/pdf", buffer: pdf() }]);
+  await expect(page.locator("#mkimg")).toBeVisible();
+  await expect(page.locator(".mkview")).toContainText("scan.png (1 of 2)");
+  await expect(page.locator("#mkuse")).toBeDisabled();
+  await drawBox(page, 0.1, 0.1, 0.9, 0.8);
+  await expect(page.locator("#mkbox")).toBeVisible();
+  await page.locator("#mkuse").click();
+  await expect(page.locator(".mkthumbs figure")).toHaveCount(1);
+  // Saving with no key says what's missing.
+  await page.locator("#mk-label").fill("ECG 1"); await page.locator("#mk-title").fill("Ventricular tachycardia"); await page.locator("#mk-stem").fill("Palpitations and dizziness.");
+  await page.locator("#mksave").click();
+  await expect(page.locator(".mkform")).toContainText("empty answer key");
+  await page.locator("#mk-find").fill("ventricular tachycardia"); await page.locator("#mk-find").press("Enter");
+  await expect(page.locator(".mkform .chips li")).toHaveCount(1);
+  await page.locator("#mk-notes").fill("Broad complexes, regular.\nAV dissociation.");
+  await page.locator("#mksave").click();
+  await expect(page.locator("#mkmsg")).toContainText("Saved ECG 1. 1 case in Ward ECGs");
+  await expect(page.locator(".mkthumbs figure")).toHaveCount(0);
+
+  // A PDF page: ECG and answer page from the same page, plus a next-step question.
+  await page.locator("#mknext").click();
+  await expect(page.locator(".mkview")).toContainText("book.pdf, page 1 (2 of 2)");
+  await expect(page.locator("#mkimg")).toBeVisible();
+  await page.locator("#mkrot").click(); await page.locator("#mkrot").click(); await page.locator("#mkrot").click(); await page.locator("#mkrot").click();
+  await drawBox(page, 0.05, 0.3, 0.95, 0.7); await page.locator("#mkuse").click();
+  await expect(page.locator(".mkthumbs figure")).toHaveCount(1);
+  await drawBox(page, 0.05, 0.05, 0.5, 0.3); await page.locator("#mkans").click();
+  await expect(page.locator(".mkthumbs figure")).toHaveCount(2);
+  await page.locator("#mk-label").fill("ECG 2"); await page.locator("#mk-title").fill("Polymorphic VT"); await page.locator("#mk-stem").fill("Collapsed on the ward.");
+  await page.locator("#mk-find").fill("Ventricular tachycardia, polymorphous"); await page.locator("#mk-find").press("Enter");
+  await page.locator(".mkform summary").click();
+  await page.locator("#mk-q").fill("What next?");
+  await page.locator("input[data-mko='0']").fill("Defibrillate"); await page.locator("input[data-mko='1']").fill("Discharge");
+  await page.locator("#mk-w").selectOption("critical");
+  await page.locator("#mksave").click();
+  await expect(page.locator("#mkmsg")).toContainText("2 cases in Ward ECGs");
+
+  await page.locator("#mkback").click();
+  const row = page.locator(".pk", { hasText: "Ward ECGs" });
+  await expect(row).toContainText("Yours"); await expect(row).toContainText("2 cases"); await expect(row).toContainText("changes not saved");
+  const [d1] = await Promise.all([page.waitForEvent("download"), row.locator("button[data-save]").click()]);
+  expect(d1.suggestedFilename()).toMatch(/^Ward[ _]ECGs[ _]v1\.ecgpack$/);
+  const r = readPack(await d1.path());
+  expect(r.ok).toBe(true);
+  expect(r.pack).toMatchObject({ title: "Ward ECGs", author: "Tester", version: 1 });
+  expect(r.pack.own).toBeUndefined();
+  expect(r.pack.cases.map(c => c.id)).toEqual(["ecg-1", "ecg-2"]);
+  expect(r.pack.cases[0].media.type).toBe("image"); expect(r.pack.cases[0].media.mime).toBe("image/jpeg");
+  expect(r.pack.cases[0].key).toEqual([{ id: "M70", tier: "C", accept: ["M70"], partial: [], note: "" }]);
+  expect(r.pack.cases[0].notes).toEqual(["Broad complexes, regular.", "AV dissociation."]);
+  expect(r.pack.cases[0].status).toMatchObject({ state: "draft", draftedBy: "Tester" });
+  expect(r.pack.cases[0].answerImage).toBeUndefined();
+  expect(r.pack.cases[1].answerImage.mime).toBe("image/jpeg");
+  expect(r.pack.cases[1].decisions[0]).toMatchObject({ q: "What next?", options: ["Defibrillate", "Discharge"], answer: 0, weight: "critical" });
+  await expect(row).not.toContainText("changes not saved");
+
+  // Editing a case after saving moves the pack on to version 2.
+  await row.locator("button[data-kown]").click();
+  await expect(page.locator("#v-keys")).toContainText("changes here go straight into the pack");
+  await page.locator("#kt-title").fill("Monomorphic VT"); await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Saved");
+  await page.locator("#kdel").click(); await page.locator("#kdelyes").click();
+  await expect(page.locator("#kmsg")).toContainText("Deleted");
+  await tab(page, "packs");
+  await expect(row).toContainText("v2"); await expect(row).toContainText("1 case"); await expect(row).toContainText("changes not saved");
+  const [d2] = await Promise.all([page.waitForEvent("download"), row.locator("button[data-save]").click()]);
+  const r2 = readPack(await d2.path());
+  expect(r2.pack.version).toBe(2); expect(r2.pack.cases.length).toBe(1);
+
+  // The cases are in workouts straight away.
+  await tab(page, "workout");
+  await page.locator("#go").click();
+  await expect(page.locator(".casehead")).toBeVisible();
+  await expect(page.locator(".ecgcard img").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

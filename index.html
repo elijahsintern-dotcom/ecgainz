@@ -304,6 +304,20 @@ td.st{white-space:nowrap;font-weight:500}
 .kclash{margin:12px 0;padding:12px 14px;border-radius:8px;border:1px solid var(--crit);background:color-mix(in srgb,var(--crit) 8%,transparent)}
 .xp{margin:10px 0;display:grid;gap:6px;flex-basis:100%}.xp label.small{display:grid;gap:4px}.pked{display:inline-flex;gap:8px;align-items:center}
 @media(max-width:800px){.ked{grid-template-columns:1fr}.klist{max-height:240px}}
+/* making packs */
+.tag.own{background:var(--red);color:var(--onred)}
+.npf label,.mkform label{display:block;margin:8px 0 0}
+.npf input,.mkform input:not([type=radio]):not([type=file]),.mkform textarea,.mkform select,.kfull,#kt-stem,#kt-kind{border:1px solid var(--line2);border-radius:6px;background:var(--field);color:var(--ink);padding:6px 8px;font:inherit;font-size:14px}
+.npf input,.mkform input:not([type=radio]):not([type=file]),.mkform textarea,.kfull{display:block;width:100%;margin-top:3px}
+.mkform .row label{flex:1;min-width:0}.mkform select{display:block;margin-top:3px;max-width:100%}
+.mkform h4{margin:14px 0 0}.mkform details{margin-top:12px}.mkform summary{cursor:pointer;font-weight:500}
+.mkopt{display:flex!important;align-items:center;gap:8px}.mkopt input[type=radio]{flex:none;width:20px;height:20px}
+.mk{display:grid;gap:16px}@media(min-width:1000px){.mk:has(.mkview){grid-template-columns:3fr 2fr;align-items:start}}
+.mkpage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#fff}
+.mkpage img{display:block;width:100%;height:auto;pointer-events:none}
+.mkbox{position:absolute;border:2px solid var(--red);background:rgba(220,40,60,.12);pointer-events:none}
+.mkthumbs{display:flex;flex-wrap:wrap;gap:10px}.mkthumbs figure{margin:0;max-width:48%}.mkthumbs img{max-width:100%;max-height:180px;border:1px solid var(--line2);border-radius:6px;display:block}
+.chips select{border:0;background:transparent;color:var(--mute);font:inherit;font-size:13px}
 </style>
 </head>
 <body>
@@ -311,7 +325,7 @@ td.st{white-space:nowrap;font-weight:500}
  <div class="wrap">
   <div class="brand">
    <svg viewBox="0 0 30 20" aria-hidden="true"><rect x="0" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><rect x="26" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><path d="M4 10H10L12 5L15 16L17 10H26" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round"/></svg>
-   <div><h1>ECG<span>ainz</span></h1><p>v0.9</p></div>
+   <div><h1>ECG<span>ainz</span></h1><p>v1.0</p></div>
   </div>
   <nav class="tabs" aria-label="Sections">
    <button data-v="workout" aria-current="true">Workout</button>
@@ -333,6 +347,7 @@ td.st{white-space:nowrap;font-weight:500}
 <section class="view" id="v-review" hidden></section>
 <section class="view" id="v-packs" hidden></section>
 <section class="view" id="v-keys" hidden></section>
+<section class="view" id="v-make" hidden></section>
 
 <section class="view" id="v-about" hidden>
  <h2 class="h2">How it works</h2>
@@ -387,7 +402,7 @@ const NB_MAX = 1, NB_GAP = [1, 4];
 const isNB = c => c.kind === "normal" || c.kind === "borderline";
 const TIERNAME = { C: "Critical", I: "Important", M: "Minor" };
 const WNAME = { critical: "Critical", high: "High", moderate: "Moderate" };
-const KEY = "ecgainz.v1", APPV = "0.9";
+const KEY = "ecgainz.v1", APPV = "1.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + "s")}`;
@@ -830,7 +845,7 @@ const KEYPARTS = c => ({ key: c.key, decisions: c.decisions, extras_ok: c.extras
 const keyHash = c => JSON.stringify([c.key, c.decisions, c.extras_ok, c.notes]);
 const edited = p => p.cases.filter(c => S.overrides[uidOf(p.id, c.id)]);
 const clashes = p => CASES.filter(c => c.pack.id === p.id && c.clash);
-let KY = { pack: null, uid: null, draft: null, msg: null, only: false };
+let KY = { pack: null, uid: null, draft: null, msg: null, only: false, del: null };
 function openKeys(uid) { const c = eff(uid); if (c) { KY.pack = c.pack.id; KY.uid = uid; KY.draft = null; KY.msg = null; } show("keys"); scrollTo({ top: 0 }); }
 // Checks one case's edited key with the same rules as a pack file.
 function checkKey(c, d) {
@@ -842,21 +857,25 @@ function renderKeys() {
   const V = $("v-keys"), packs = Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title));
   if (!packs.length) { V.innerHTML = `<h2 class="h2">Keys</h2><p class="lead">Import a pack first. Then you can edit any case's answer key here.</p>`; return; }
   if (!PACKS[KY.pack]) KY.pack = packs[0].id;
-  const p = PACKS[KY.pack], list = CASES.filter(c => c.pack.id === p.id && (!KY.only || c.edited));
+  const p = PACKS[KY.pack], list = CASES.filter(c => c.pack.id === p.id && (!KY.only || c.edited || p.own));
+  if (!p.cases.length) { V.innerHTML = `<h2 class="h2">Keys</h2><div class="row kbar"><label for="kpk" class="small">Pack</label><select id="kpk">${packs.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div><p class="lead">${esc(p.title)} has no cases yet.</p><button class="pri" id="kmk">Add cases</button>`;
+    $("kpk").onchange = e => { KY.pack = e.target.value; KY.uid = null; KY.draft = null; KY.msg = null; renderKeys(); }; $("kmk").onclick = () => openMake(p.id); return; }
   if (!KY.uid || !CBY.get(KY.uid) || CBY.get(KY.uid).pack.id !== p.id) { KY.uid = (list[0] || CASES.find(c => c.pack.id === p.id)).uid; KY.draft = null; }
   const c = eff(KY.uid);
-  if (!KY.draft || KY.draft.uid !== c.uid) KY.draft = { uid: c.uid, ...structuredClone(KEYPARTS(c)) };
+  if (!KY.draft || KY.draft.uid !== c.uid) KY.draft = { uid: c.uid, ...structuredClone(KEYPARTS(c)), ...(p.own ? { title: c.title, stem: c.stem, kind: c.kind } : {}) };
   const d = KY.draft, nE = edited(p).length, nC = clashes(p).length;
   const chipList = (arr, kind, i) => `<span class="kchips">${arr.filter(x => kind !== "accept" || x !== d.key[i].id).map(x => `<span class="kchip">${esc(stmt(x))}<button type="button" aria-label="Remove ${esc(stmt(x))}" data-rmx="${kind}:${i}:${esc(x)}">×</button></span>`).join("") || `<span class="muted small">none</span>`}</span>`;
-  V.innerHTML = `<h2 class="h2">Keys</h2><p class="lead">Change any case's answer key. Your edits are kept on top of the pack, so a pack update never overwrites them. If an update changes a key you edited, the case is flagged here for you to review.</p>
+  V.innerHTML = `<h2 class="h2">Keys</h2><p class="lead">${p.own ? `You made ${esc(p.title)}, so changes here go straight into the pack. Save the pack file again from the Packs tab when you're done.` : "Change any case's answer key. Your edits are kept on top of the pack, so a pack update never overwrites them. If an update changes a key you edited, the case is flagged here for you to review."}</p>
    <div class="row kbar"><label for="kpk" class="small">Pack</label><select id="kpk">${packs.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
     <span class="small muted">${plural(nE, "edited case")}${nC ? ` · <b class="s-miss">${nC} to review</b>` : ""}</span>
-    <label class="small kon"><input type="checkbox" id="konly" ${KY.only ? "checked" : ""}> Only edited</label></div>
+    ${p.own ? `<button class="ghost" id="kmk">Add cases</button>` : `<label class="small kon"><input type="checkbox" id="konly" ${KY.only ? "checked" : ""}> Only edited</label>`}</div>
    <div class="ked"><ul class="klist">${list.map(x => `<li><button data-u="${esc(x.uid)}" aria-current="${x.uid === c.uid}"><span>${esc(x.source?.label || x.id)}: ${esc(x.title)}</span><small>${esc(KINDNAME[x.kind])}${x.edited ? ` · <b class="s-ok">edited</b>` : ""}${x.clash ? ` · <b class="s-miss">review</b>` : ""}</small></button></li>`).join("") || `<li class="muted small" style="padding:12px">No edited cases yet.</li>`}</ul>
    <div class="card kcase">
     <p class="muted small" style="margin:0">${esc(KINDNAME[c.kind])} · ${esc(c.pack.title)} v${c.pack.version}${c.source?.label ? ` · ${esc(c.source.label)}` : ""}</p>
-    <h3 style="margin:2px 0 8px;font-size:22px">${esc(c.title)}</h3>
-    <p class="small" style="margin:0 0 10px">${esc(c.stem)}</p><div class="ecg" id="kecg"></div>
+    ${p.own ? `<label class="small">Title <input class="kfull" id="kt-title" value="${esc(d.title)}"></label>
+    <label class="small">Clinical stem <textarea id="kt-stem" rows="2">${esc(d.stem)}</textarea></label>
+    <label class="small">Kind <select id="kt-kind">${["abnormal", "borderline", "normal"].map(k => `<option ${k === d.kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : `<h3 style="margin:2px 0 8px;font-size:22px">${esc(c.title)}</h3>
+    <p class="small" style="margin:0 0 10px">${esc(c.stem)}</p>`}<div class="ecg" id="kecg"></div>
     ${c.clash ? `<div class="kclash" role="alert"><p style="margin:0 0 8px"><b>The pack changed this key since you edited it.</b> The pack's key is now:</p>
       <ul class="small" style="margin:0 0 8px">${c.base.key.map(k => `<li>${esc(stmt(k.id))} <span class="tag t${k.tier}">${TIERNAME[k.tier]}</span></li>`).join("")}${c.base.decisions.map(q => `<li>${esc(q.q)} <b>${esc(q.options[q.answer])}</b></li>`).join("")}</ul>
       <div class="row"><button class="pri" id="kkeep">Keep my edit</button><button id="ktake">Use the pack's key</button></div></div>` : ""}
@@ -876,13 +895,20 @@ function renderKeys() {
       ${q.options.map((o, j) => `<div class="kopt"><label><input type="radio" name="ka${i}" data-ans="${i}:${j}" ${j === q.answer ? "checked" : ""}> ${esc(o)}</label><label class="small muted"><input type="checkbox" data-uns="${i}:${j}" ${(q.unsafe || []).includes(j) ? "checked" : ""} ${j === q.answer ? "disabled" : ""}> unsafe</label></div>`).join("")}
       <label class="small">Explanation<textarea data-ex="${i}" rows="2">${esc(q.explain)}</textarea></label></fieldset>`).join("")}` : ""}
     <h4>Teaching notes</h4><label class="sr" for="knotes">Teaching notes, one per line</label><textarea id="knotes" rows="4">${esc(d.notes.join("\n"))}</textarea>
-    <div class="row" style="margin-top:14px"><button class="pri" id="ksave">Save my edit</button>${c.edited ? `<button class="ghost" id="krev">Go back to the pack's key</button>` : ""}<span class="small ${KY.msg && !KY.msg.ok ? "s-miss" : "s-ok"}" id="kmsg" role="status">${esc(KY.msg?.text || "")}</span></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="ksave">${p.own ? "Save case" : "Save my edit"}</button>${c.edited ? `<button class="ghost" id="krev">Go back to the pack's key</button>` : ""}${p.own ? (KY.del === c.uid ? `<span class="small">Delete this case from ${esc(p.title)}?</span><button class="pri" id="kdelyes">Delete</button><button class="ghost" id="kdelno">Keep</button>` : `<button class="ghost" id="kdel">Delete case</button>`) : ""}<span class="small ${KY.msg && !KY.msg.ok ? "s-miss" : "s-ok"}" id="kmsg" role="status">${esc(KY.msg?.text || "")}</span></div>
     ${KY.msg?.errors ? `<ul class="small s-miss">${KY.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
    </div></div>`;
   drawEcg(c, $("kecg"));
   const redraw = () => { KY.msg = null; renderKeys(); };
   $("kpk").onchange = e => { KY.pack = e.target.value; KY.uid = null; KY.draft = null; KY.msg = null; renderKeys(); };
-  $("konly").onchange = e => { KY.only = e.target.checked; KY.uid = null; KY.draft = null; renderKeys(); };
+  if ($("kmk")) $("kmk").onclick = () => openMake(p.id);
+  if (p.own) {
+    $("kt-title").oninput = e => { d.title = e.target.value; }; $("kt-stem").oninput = e => { d.stem = e.target.value; }; $("kt-kind").onchange = e => { d.kind = e.target.value; };
+    if ($("kdel")) $("kdel").onclick = () => { KY.del = c.uid; renderKeys(); };
+    if ($("kdelno")) $("kdelno").onclick = () => { KY.del = null; renderKeys(); };
+    if ($("kdelyes")) $("kdelyes").onclick = async () => { p.cases = p.cases.filter(x => x.id !== c.id); KY.del = null; KY.uid = null; KY.draft = null; await touchPack(p); KY.msg = { ok: true, text: `Deleted ${c.source?.label || c.title}.` }; renderKeys(); };
+  }
+  if ($("konly")) $("konly").onchange = e => { KY.only = e.target.checked; KY.uid = null; KY.draft = null; renderKeys(); };
   V.querySelectorAll(".klist button[data-u]").forEach(b => b.onclick = () => { KY.uid = b.dataset.u; KY.draft = null; KY.msg = null; renderKeys(); });
   V.querySelectorAll("select[data-tier]").forEach(s => s.onchange = () => { d.key[+s.dataset.tier].tier = s.value; });
   V.querySelectorAll("input[data-note]").forEach(s => s.oninput = () => { d.key[+s.dataset.note].note = s.value; });
@@ -901,9 +927,13 @@ function renderKeys() {
   V.querySelectorAll("input[data-uns]").forEach(x => x.onchange = () => { const [i, j] = x.dataset.uns.split(":").map(Number), q = d.decisions[i]; q.unsafe = (q.unsafe || []).filter(u => u !== j); if (x.checked) q.unsafe.push(j); q.unsafe.sort(); });
   V.querySelectorAll("textarea[data-ex]").forEach(t => t.oninput = () => { d.decisions[+t.dataset.ex].explain = t.value; });
   $("knotes").oninput = e => { d.notes = e.target.value.split("\n").map(s => s.trim()).filter(Boolean); };
-  $("ksave").onclick = () => {
-    const parts = { key: d.key, decisions: d.decisions, extras_ok: d.extras_ok, notes: d.notes }, errs = checkKey(c, parts);
+  $("ksave").onclick = async () => {
+    const parts = { key: d.key, decisions: d.decisions, extras_ok: d.extras_ok, notes: d.notes, ...(p.own ? { title: d.title.trim(), stem: d.stem.trim(), kind: d.kind } : {}) }, errs = checkKey(c, parts);
     if (errs.length) { KY.msg = { ok: false, text: "Not saved. Fix these first:", errors: errs }; return renderKeys(); }
+    if (p.own) { // your own pack: the change goes into the pack itself
+      Object.assign(p.cases.find(x => x.id === c.id), structuredClone(parts)); await touchPack(p);
+      KY.draft = null; KY.msg = { ok: true, text: "Saved. Save the pack file again to share this change." }; return renderKeys();
+    }
     if (keyHash(parts) === keyHash(c.base)) delete S.overrides[c.uid];
     else S.overrides[c.uid] = { ...structuredClone(parts), base: keyHash(c.base), at: new Date().toISOString() };
     save(); rebuild(); W = null; KY.draft = null; KY.msg = { ok: true, text: S.overrides[c.uid] ? "Saved. Your workouts now use your key for this case." : "Saved. This matches the pack's key, so no edit is kept." }; renderKeys();
@@ -943,7 +973,158 @@ async function exportPack() {
   XP = null; PKN++; renderPacks();
 }
 
+
+/* ---------- making packs: your own pack, cases cropped from scans, photos or PDFs (CONTEXT.md: Authoring) ---------- */
+// An own pack (p.own) lives only on this device until you save it as a file. Its keys are edited in place, not as overrides.
+// p.version is the version the next saved file gets; once a file is saved at that version, the next change moves it on.
+let MK = null;
+const slugify = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+async function touchPack(p) { if (p.exported === p.version) p.version++; p.made = today(); await dbPut(p); rebuild(); W = null; }
+async function createPack(f) {
+  const id = `${slugify(f.title) || "pack"}-${Math.random().toString(36).slice(2, 6)}`;
+  const p = { format: P.FORMAT, formatVersion: P.FORMAT_VERSION, id, version: 1, title: f.title, author: f.author, description: f.description || "",
+    licence: f.licence || "Private study only.", attribution: f.attribution || `Made by ${f.author} in ECGainz.`, made: today(), findings: [], cases: [], own: true, imported: new Date().toISOString() };
+  await dbPut(p); PACKS[id] = p; rebuild(); if (f.author) { S.name = f.author; save(); }
+  return p;
+}
+// Saves an own pack as a file at its current version. Packs need at least one case.
+async function saveOwnPack(p) {
+  if (!p.cases.length) return { ok: false, text: "Add at least one case before saving the pack file." };
+  const out = { ...p }; delete out.own; delete out.exported; delete out.imported;
+  const bytes = P.write(out, window.fflate), check = P.read(bytes, window.fflate, CORE);
+  if (!check.ok) return { ok: false, text: "Couldn't save: " + check.errors[0] };
+  await download(`${p.title} v${p.version}.ecgpack`.replace(/[\\/:*?"<>|]/g, ""), bytes, "application/octet-stream");
+  p.exported = p.version; await dbPut(p);
+  return { ok: true, text: `Saved ${p.title} version ${p.version} (${plural(p.cases.length, "case")}). Keep the file somewhere safe; share it only if you may.` };
+}
+
+// pdf.js loads only when a PDF is opened (vendor/, Apache 2.0). isEvalSupported is off so a PDF can't run code.
+let PDFJS = null;
+function loadPdfJs() {
+  if (PDFJS) return PDFJS;
+  PDFJS = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "vendor/pdf.min.js";
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js"; res(window.pdfjsLib); }; s.onerror = () => { PDFJS = null; rej(new Error("pdf.js didn't load")); }; document.head.appendChild(s); });
+  return PDFJS;
+}
+async function loadSources(files) {
+  const pages = [];
+  for (const f of files) {
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      const lib = await loadPdfJs(), doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+      for (let i = 1; i <= doc.numPages; i++) pages.push({ name: `${f.name}, page ${i}`, render: async () => { const pg = await doc.getPage(i), vp = pg.getViewport({ scale: 2 }), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height; await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise; return cv; } });
+    } else if (/^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)) {
+      pages.push({ name: f.name, render: () => new Promise((res, rej) => { const im = new Image(); im.onload = () => { const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext("2d").drawImage(im, 0, 0); URL.revokeObjectURL(im.src); res(cv); }; im.onerror = () => rej(new Error(`${f.name} couldn't be opened as a picture`)); im.src = URL.createObjectURL(f); }) });
+    }
+  }
+  return pages;
+}
+// The page as shown: rotated by MK.rot quarter turns.
+function rotated(cv, rot) {
+  if (!rot) return cv;
+  const o = document.createElement("canvas"), q = ((rot % 4) + 4) % 4; o.width = q % 2 ? cv.height : cv.width; o.height = q % 2 ? cv.width : cv.height;
+  const g = o.getContext("2d"); g.translate(o.width / 2, o.height / 2); g.rotate(q * Math.PI / 2); g.drawImage(cv, -cv.width / 2, -cv.height / 2); return o;
+}
+// Crops a box (fractions of the shown page) to a JPEG, long side at most 2400 px.
+function cropJpeg(cv, box) {
+  const sx = Math.round(box.x * cv.width), sy = Math.round(box.y * cv.height), sw = Math.max(1, Math.round(box.w * cv.width)), sh = Math.max(1, Math.round(box.h * cv.height));
+  const k = Math.min(1, 2400 / Math.max(sw, sh)), o = document.createElement("canvas"); o.width = Math.round(sw * k); o.height = Math.round(sh * k);
+  const g = o.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, o.width, o.height); g.drawImage(cv, sx, sy, sw, sh, 0, 0, o.width, o.height);
+  return new Promise(res => o.toBlob(b => b.arrayBuffer().then(a => res({ bytes: new Uint8Array(a), mime: "image/jpeg", url: URL.createObjectURL(b) })), "image/jpeg", 0.85));
+}
+const blankCase = () => ({ label: "", title: "", stem: "", kind: "abnormal", topic: "", key: [], q: "", opts: ["", "", "", ""], ans: 0, weight: "high", explain: "", notes: "", report: "" });
+function openMake(packId) { MK = { packId, pages: [], pi: 0, rot: 0, cv: null, box: null, ecg: null, ansImg: null, f: blankCase(), msg: null }; show("make"); scrollTo({ top: 0 }); }
+async function showPage() {
+  if (!MK.pages.length) return renderMake();
+  try { MK.base = await MK.pages[MK.pi].render(); } catch (e) { MK.msg = { ok: false, text: String(e.message || e) }; MK.base = null; }
+  MK.cv = MK.base && rotated(MK.base, MK.rot); MK.url = MK.cv && MK.cv.toDataURL("image/jpeg", 0.8); MK.box = null; renderMake();
+}
+function renderMake() {
+  const V = $("v-make"), p = PACKS[MK && MK.packId];
+  if (!p) { V.innerHTML = `<p class="lead">That pack isn't on this device.</p>`; return; }
+  const f = MK.f, pg = MK.pages[MK.pi];
+  V.innerHTML = `<button class="ghost back" id="mkback"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Packs</button>
+   <h2 class="h2">Add cases to ${esc(p.title)}</h2><p class="lead">Open scans, photos or a PDF. Draw a box round the ECG, add the details and key, then save the case. ${plural(p.cases.length, "case")} so far.</p>
+   <div class="card"><label class="drop" id="mkdrop"><input type="file" id="mkf" accept="image/*,.pdf,application/pdf" multiple><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Open scans or a PDF</b><span class="small muted">JPEG, PNG or PDF. Nothing is uploaded.</span></label></div>
+   <div class="mk">${pg ? `<div class="card mkview">
+     <div class="row"><button id="mkprev" ${MK.pi ? "" : "disabled"}>Previous</button><span class="small">${esc(pg.name)} (${MK.pi + 1} of ${MK.pages.length})</span><button id="mknext" ${MK.pi < MK.pages.length - 1 ? "" : "disabled"}>Next</button><span class="sp"></span><button class="ghost" id="mkrot">Rotate</button></div>
+     <p class="small muted" style="margin:8px 0">Drag on the page to draw a box.</p>
+     <div class="mkpage" id="mkpage">${MK.cv ? `<img id="mkimg" src="${MK.url}" alt="Page ${MK.pi + 1}" draggable="false">` : ""}<div class="mkbox" id="mkbox" hidden></div></div>
+     <div class="row" style="margin-top:10px"><button class="pri" id="mkuse" disabled>Use box as the ECG</button><button id="mkans" disabled>Use box as the answer page</button></div></div>` : ""}
+   <div class="card mkform"><h3 style="margin:0 0 8px">Case details</h3>
+     <div class="mkthumbs">${MK.ecg ? `<figure><img src="${MK.ecg.url}" alt="ECG crop"><figcaption class="small">ECG</figcaption></figure>` : `<p class="small muted">No ECG yet: draw a box and press "Use box as the ECG".</p>`}${MK.ansImg ? `<figure><img src="${MK.ansImg.url}" alt="Answer page crop"><figcaption class="small">Answer page <button class="ghost" id="mkansx">Remove</button></figcaption></figure>` : ""}</div>
+     <label>Label <input id="mk-label" value="${esc(f.label)}" placeholder="e.g. ECG 12"></label>
+     <label>Title (shown after answering) <input id="mk-title" value="${esc(f.title)}" placeholder="e.g. Inferior STEMI"></label>
+     <label>Clinical stem <textarea id="mk-stem" rows="2">${esc(f.stem)}</textarea></label>
+     <div class="row"><label>Kind <select id="mk-kind">${["abnormal", "borderline", "normal"].map(k => `<option ${k === f.kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+      <label>Topic <select id="mk-topic"><option value="">From the findings</option>${TOPIC_ORDER.map(t => `<option ${t === f.topic ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
+     <h4>Key findings</h4>
+     <ul class="chips">${f.key.map((k, i) => `<li>${esc(stmt(k.id))} <select data-mkt="${i}" aria-label="Tier">${["C", "I", "M"].map(t => `<option value="${t}" ${t === k.tier ? "selected" : ""}>${TIERNAME[t]}</option>`).join("")}</select><button type="button" data-mkx="${i}" aria-label="Remove">×</button></li>`).join("")}</ul>
+     <input id="mk-find" class="kadd wide" placeholder="Type a finding, then Enter" aria-label="Add a key finding">
+     <details ${f.q ? "open" : ""}><summary>Next-step question (optional)</summary>
+      <label>Question <input id="mk-q" value="${esc(f.q)}" placeholder="e.g. What is the next step?"></label>
+      ${f.opts.map((o, j) => `<label class="mkopt"><input type="radio" name="mk-ans" value="${j}" ${j === f.ans ? "checked" : ""} aria-label="Option ${j + 1} is right"><input data-mko="${j}" value="${esc(o)}" placeholder="Option ${j + 1}"></label>`).join("")}
+      <div class="row"><label>Weight <select id="mk-w">${["critical", "high", "moderate"].map(w => `<option value="${w}" ${w === f.weight ? "selected" : ""}>${WNAME[w]}</option>`).join("")}</select></label></div>
+      <label>Explanation <textarea id="mk-ex" rows="2">${esc(f.explain)}</textarea></label></details>
+     <label>Teaching notes, one per line <textarea id="mk-notes" rows="3">${esc(f.notes)}</textarea></label>
+     <label>Source answer text (optional) <textarea id="mk-report" rows="2">${esc(f.report)}</textarea></label>
+     <div class="row" style="margin-top:12px"><button class="pri" id="mksave">Save case</button><span class="small ${MK.msg && !MK.msg.ok ? "s-miss" : "s-ok"}" id="mkmsg" role="status">${esc(MK.msg?.text || "")}</span></div>
+     ${MK.msg?.errors ? `<ul class="small s-miss">${MK.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div></div>`;
+  $("mkback").onclick = () => show("packs");
+  const take = async fs => { MK.msg = null; try { MK.pages = await loadSources(fs); } catch (e) { MK.msg = { ok: false, text: String(e.message || e) }; } MK.pi = 0; MK.rot = 0; if (!MK.pages.length && !MK.msg) MK.msg = { ok: false, text: "Those files aren't pictures or PDFs." }; await showPage(); };
+  $("mkf").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) take(fs); };
+  const dr = $("mkdrop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); dr.classList.remove("over"); take([...e.dataTransfer.files]); };
+  const sync = () => { f.label = $("mk-label").value; f.title = $("mk-title").value; f.stem = $("mk-stem").value; f.kind = $("mk-kind").value; f.topic = $("mk-topic").value;
+    f.q = $("mk-q").value; f.weight = $("mk-w").value; f.explain = $("mk-ex").value; f.notes = $("mk-notes").value; f.report = $("mk-report").value;
+    V.querySelectorAll("input[data-mko]").forEach(x => f.opts[+x.dataset.mko] = x.value); const a = V.querySelector("input[name=mk-ans]:checked"); f.ans = a ? +a.value : 0; };
+  V.querySelector(".mkform").oninput = sync; V.querySelector(".mkform").onchange = sync;
+  V.querySelectorAll("select[data-mkt]").forEach(s => s.onchange = () => { f.key[+s.dataset.mkt].tier = s.value; });
+  V.querySelectorAll("button[data-mkx]").forEach(b => b.onclick = () => { sync(); f.key.splice(+b.dataset.mkx, 1); renderMake(); });
+  $("mk-find").onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); sync(); const m = M.match(IDX, e.target.value.trim());
+    if (m.status !== "ACCEPT") { MK.msg = { ok: false, text: `"${e.target.value}" isn't a finding on the list.` }; return renderMake(); }
+    if (!f.key.some(k => k.id === m.id)) f.key.push({ id: m.id, tier: FBY.get(m.id)?.tier || "I" }); MK.msg = null; renderMake(); $("mk-find").focus(); };
+  if ($("mkansx")) $("mkansx").onclick = () => { sync(); MK.ansImg = null; renderMake(); };
+  if (pg) {
+    $("mkprev").onclick = () => { sync(); MK.pi--; MK.rot = 0; showPage(); };
+    $("mknext").onclick = () => { sync(); MK.pi++; MK.rot = 0; showPage(); };
+    $("mkrot").onclick = () => { sync(); MK.rot = (MK.rot + 1) % 4; MK.cv = MK.base && rotated(MK.base, MK.rot); MK.url = MK.cv && MK.cv.toDataURL("image/jpeg", 0.8); MK.box = null; renderMake(); };
+    const area = $("mkpage"), bx = $("mkbox"); let st = null;
+    const at = e => { const r = $("mkimg").getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+    const paint = () => { const b = MK.box; bx.hidden = !b; if (b) Object.assign(bx.style, { left: b.x * 100 + "%", top: b.y * 100 + "%", width: b.w * 100 + "%", height: b.h * 100 + "%" }); $("mkuse").disabled = $("mkans").disabled = !(b && b.w > .02 && b.h > .02); };
+    if ($("mkimg")) {
+      area.onpointerdown = e => { e.preventDefault(); area.setPointerCapture(e.pointerId); st = at(e); MK.box = { ...st, w: 0, h: 0 }; paint(); };
+      area.onpointermove = e => { if (!st) return; const q = at(e); MK.box = { x: Math.min(st.x, q.x), y: Math.min(st.y, q.y), w: Math.abs(q.x - st.x), h: Math.abs(q.y - st.y) }; paint(); };
+      area.onpointerup = () => { st = null; paint(); };
+    }
+    paint();
+    $("mkuse").onclick = async () => { sync(); MK.ecg = await cropJpeg(MK.cv, MK.box); MK.box = null; MK.msg = null; renderMake(); };
+    $("mkans").onclick = async () => { sync(); MK.ansImg = await cropJpeg(MK.cv, MK.box); MK.box = null; MK.msg = null; renderMake(); };
+  }
+  $("mksave").onclick = async () => {
+    sync();
+    const ids = new Set(p.cases.map(c => c.id)); let id = slugify(f.label) || `case-${p.cases.length + 1}`; for (let n = 2; ids.has(id); n++) id = `${slugify(f.label) || "case"}-${n}`;
+    const opts = f.opts.map(s => s.trim()).filter(Boolean), hasQ = f.q.trim() && opts.length;
+    const c = { id, title: f.title.trim(), stem: f.stem.trim(), kind: f.kind, topic: f.topic || null,
+      media: MK.ecg ? { type: "image", bytes: MK.ecg.bytes, mime: MK.ecg.mime } : null, answerImage: MK.ansImg ? { bytes: MK.ansImg.bytes, mime: MK.ansImg.mime } : null,
+      key: f.key.map(k => ({ id: k.id, tier: k.tier, accept: [k.id], partial: [], note: "" })), extras_ok: [],
+      decisions: hasQ ? [{ q: f.q.trim(), options: opts, answer: Math.min(f.ans, opts.length - 1), weight: f.weight, explain: f.explain.trim() || "See the teaching notes." }] : [],
+      notes: f.notes.split("\n").map(s => s.trim()).filter(Boolean), meas: null,
+      source: f.label.trim() || f.report.trim() ? { label: f.label.trim() || null, report: f.report.trim() } : undefined,
+      status: { state: "draft", draftedBy: p.author, approvedBy: null, approvedAt: null } };
+    const errs = [];
+    if (!MK.ecg) errs.push('Draw a box round the ECG and press "Use box as the ECG".');
+    if (f.q.trim() && opts.length < 2) errs.push("A next-step question needs at least 2 options.");
+    if (MK.ecg) errs.push(...P.validate({ format: P.FORMAT, formatVersion: P.FORMAT_VERSION, id: "check", version: 1, title: "x", author: "x", licence: "x", attribution: "x", findings: p.findings || [],
+      cases: [{ ...c, media: { type: "image", file: "images/x.jpg" }, answerImage: c.answerImage ? "images/x-answer.jpg" : null }] }, CORE).map(e => e.replace(/^case [^:]+: /, "")));
+    if (errs.length) { MK.msg = { ok: false, text: "Not saved yet:", errors: errs }; return renderMake(); }
+    if (!c.answerImage) delete c.answerImage;
+    p.cases.push(c); await touchPack(p);
+    MK.ecg = null; MK.ansImg = null; MK.f = { ...blankCase(), kind: f.kind, topic: f.topic, weight: f.weight };
+    MK.msg = { ok: true, text: `Saved ${c.source?.label || c.title}. ${plural(p.cases.length, "case")} in ${p.title}.` }; renderMake();
+  };
+}
+
 /* ---------- packs view: import, switch on/off, remove ---------- */
+let NP = null; // the "make a pack" form while open: { title, author, description, licence, attribution, msg }
 let PKMSG = null, PKRM = null, PKN = 0; // last import message; pack id waiting for remove confirmation
 async function importFile(file) {
   let bytes; try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return { ok: false, text: `Couldn't read ${file.name}.` }; }
@@ -983,7 +1164,8 @@ async function download(name, bytes, type) {
 let BKMSG = null, BKPEND = null; // last backup message; a read backup waiting for "replace?" confirmation
 const today = () => new Date().toISOString().slice(0, 10);
 async function makeBackup(withPacks) {
-  const bytes = B.make(S, PACKS, withPacks, window.fflate, P, APPV);
+  const packs = Object.fromEntries(Object.entries(PACKS).filter(([, p]) => p.cases.length)); // a pack you're making with no cases yet can't be a file
+  const bytes = B.make(S, packs, withPacks, window.fflate, P, APPV);
   await download(`ECGainz backup ${today()}.ecgbackup`, bytes, "application/zip");
   BKMSG = { ok: true, text: `Backup saved: ${plural(S.sessions.length, "workout")}${withPacks ? ` and ${plural(Object.keys(PACKS).length, "pack")}` : ", without packs"}. Keep it private: it holds your answers${withPacks ? " and your packs" : ""}.` };
   renderPacks();
@@ -1017,15 +1199,25 @@ function pkCounts(p) {
 }
 function renderPacks() {
   const V = $("v-packs"), list = Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title));
-  const kinds = p => ["abnormal", "normal", "borderline"].map(k => [k, p.cases.filter(c => c.kind === k).length]).filter(x => x[1]).map(([k, n]) => `${n} ${k}`).join(", ");
+  const kinds = p => ["abnormal", "normal", "borderline"].map(k => [k, p.cases.filter(c => c.kind === k).length]).filter(x => x[1]).map(([k, n]) => `${n} ${k}`).join(", ") || "none yet";
+  const unsaved = p => p.own && p.exported !== p.version;
   const approved = p => p.cases.filter(c => c.status?.state === "approved").length;
   V.innerHTML = `<h2 class="h2">Packs</h2><p class="lead">A pack is a set of cases from one source. Ticked packs feed your workouts. Pack files (.ecgpack) stay in this browser on this device and are never uploaded.</p>
    <div class="card"><label class="drop" id="pkdrop"><input type="file" id="pkf" accept=".ecgpack" multiple><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Import a pack</b><span class="small muted">or drop .ecgpack files here</span></label>
    ${PKMSG ? `<div id="pkm" data-n="${PKN}" role="status" style="margin-top:12px">${PKMSG.map(m => `<p class="msg ${m.ok ? "ok" : "err"}" style="margin:4px 0">${esc(m.text)}</p>${m.errors ? `<ul class="small" style="margin:0 0 8px">${m.errors.slice(0, 6).map(e => `<li>${esc(e)}</li>`).join("")}${m.errors.length > 6 ? `<li>…and ${m.errors.length - 6} more</li>` : ""}</ul>` : ""}`).join("")}</div>` : `<p class="small muted" id="pkm" role="status" style="margin:0"></p>`}</div>
+   <div class="card mixc" id="npc"><h3>Make your own pack</h3>
+    <p class="small muted" style="margin:0 0 10px">Turn scans, photos or PDF pages (a book, a teaching file, ECGs you collected) into cases with your own keys. The pack lives in this browser until you save it as a file.</p>
+    ${NP ? `<div class="npf"><label class="small">Pack title <input id="np-title" value="${esc(NP.title || "")}" placeholder="e.g. Ward ECGs 2027"></label>
+      <label class="small">Your name, shown as the author <input id="np-author" value="${esc(NP.author || "")}"></label>
+      <label class="small">Description (optional) <input id="np-desc" value="${esc(NP.description || "")}"></label>
+      <label class="small">Licence: who may use it <input id="np-lic" value="${esc(NP.licence ?? "Private study only. Not for sharing.")}"></label>
+      <label class="small">Sources: where the ECGs come from <input id="np-src" value="${esc(NP.attribution || "")}" placeholder="e.g. Scans from my own teaching file"></label>
+      <div class="row" style="margin-top:10px"><button class="pri" id="npgo">Make pack and add cases</button><button class="ghost" id="npno">Cancel</button></div>
+      ${NP.msg ? `<p class="small s-miss">${esc(NP.msg)}</p>` : ""}</div>` : `<button id="npnew">Make a pack</button>`}</div>
    ${list.length ? `<div class="pkhead" aria-hidden="true"><span>NEW</span><span>FAILED</span><span>DUE</span></div><ul class="pklist">${list.map(p => { const n = pkCounts(p), num = (v, c, w) => `<span class="${v ? c : "n0"}">${v}<small> ${w}</small></span>`;
      return `<li class="pk${S.off[p.id] ? " off" : ""}" data-id="${esc(p.id)}">
      <div class="pkrow"><label class="pkon"><input type="checkbox" data-on="${esc(p.id)}" ${S.off[p.id] ? "" : "checked"} aria-label="Use ${esc(p.title)} in workouts"></label>
-      <div><h3 class="pkt">${esc(p.title)}</h3><p class="pkm">v${p.version} · ${plural(p.cases.length, "case")} (${kinds(p)}) · by ${esc(p.author)}</p></div>
+      <div><h3 class="pkt">${esc(p.title)}</h3><p class="pkm">${p.own ? `<span class="tag own">Yours</span> ` : ""}v${p.version} · ${plural(p.cases.length, "case")} (${kinds(p)}) · by ${esc(p.author)}${unsaved(p) ? ` · <b class="s-miss">changes not saved to a file</b>` : ""}</p></div>
       <div class="pkn">${num(n.nw, "nn", "new")}${num(n.fail, "nf", "failed")}${num(n.due, "nd", "due")}</div></div>
      <div class="pkmore"><details><summary>Keys, licence and sources</summary>
       <p class="small muted">Keys: ${approved(p)} approved, ${p.cases.length - approved(p)} draft${p.basedOn ? ` · based on ${esc(p.basedOn.title || p.basedOn.id)}${p.basedOn.author ? ` by ${esc(p.basedOn.author)}` : ""}` : ""}</p>
@@ -1039,8 +1231,8 @@ function renderPacks() {
         <div class="row" style="margin-top:10px"><button class="pri" id="xpgo">Export</button><button class="ghost" id="xpno">Cancel</button></div>
         ${XP.msg ? `<p class="small s-miss">${esc(XP.msg.text)}</p>` : ""}</div>` : ""}
       ${(() => { const e = edited(p).length, k = clashes(p).length; return e ? `<span class="small pked">${plural(e, "edited key")}${k ? `, <b class="s-miss">${k} to review</b>` : ""} <button class="ghost" data-keys="${esc(p.id)}">Open in Keys</button></span>` : ""; })()}
-      <button class="ghost" data-xp="${esc(p.id)}">Export…</button>
-      ${PKRM === p.id ? `<span class="small">Remove this pack from this device? Your history with it is kept.</span><button class="pri" data-rmyes="${esc(p.id)}">Remove</button><button class="ghost" data-rmno="1">Keep</button>` : `<button class="ghost" data-rm="${esc(p.id)}">Remove</button>`}</div></li>`; }).join("")}</ul>` : ""}
+      ${p.own ? `<button class="ghost" data-mk="${esc(p.id)}">Add cases</button>${p.cases.length ? `<button class="ghost" data-kown="${esc(p.id)}">Edit cases</button><button class="ghost" data-save="${esc(p.id)}">Save pack file</button>` : ""}` : `<button class="ghost" data-xp="${esc(p.id)}">Export…</button>`}
+      ${PKRM === p.id ? `<span class="small">${p.own ? `You made this pack here. ${p.exported ? `Removing it loses any changes since you saved version ${p.exported} as a file.` : "It has never been saved as a file, so removing it loses it."}` : "Remove this pack from this device?"} Your history with it is kept.</span><button class="pri" data-rmyes="${esc(p.id)}">Remove</button><button class="ghost" data-rmno="1">Keep</button>` : `<button class="ghost" data-rm="${esc(p.id)}">Remove</button>`}</div></li>`; }).join("")}</ul>` : ""}
    <div class="card mixc"><h3>Case mix</h3>
     <label class="opt"><input type="radio" name="mix" value="limited" ${S.mix !== "free" ? "checked" : ""}><span>At most one normal or borderline ECG per workout, one every 1 to 4 workouts</span></label>
     <label class="opt"><input type="radio" name="mix" value="free" ${S.mix === "free" ? "checked" : ""}><span>Mix normal and borderline ECGs in freely</span></label></div>
@@ -1064,6 +1256,18 @@ function renderPacks() {
     $("xpno").onclick = () => { XP = null; renderPacks(); };
     $("xpgo").onclick = () => { XP.author = $("xpa").value.trim(); if ($("xpt")) XP.title = $("xpt").value.trim(); if (XP.author) { S.name = XP.author; save(); } exportPack(); };
   }
+  if ($("npnew")) $("npnew").onclick = () => { NP = { author: S.name || "" }; renderPacks(); $("np-title").focus(); };
+  if ($("npgo")) {
+    $("npno").onclick = () => { NP = null; renderPacks(); };
+    $("npgo").onclick = async () => {
+      const f = { title: $("np-title").value.trim(), author: $("np-author").value.trim(), description: $("np-desc").value.trim(), licence: $("np-lic").value.trim(), attribution: $("np-src").value.trim() };
+      if (!f.title || !f.author) { NP = { ...f, msg: "Give the pack a title and your name." }; return renderPacks(); }
+      NP = null; const p = await createPack(f); openMake(p.id);
+    };
+  }
+  V.querySelectorAll("button[data-mk]").forEach(b => b.onclick = () => openMake(b.dataset.mk));
+  V.querySelectorAll("button[data-kown]").forEach(b => b.onclick = () => { KY.pack = b.dataset.kown; KY.only = false; KY.uid = null; KY.draft = null; show("keys"); });
+  V.querySelectorAll("button[data-save]").forEach(b => b.onclick = async () => { const r = await saveOwnPack(PACKS[b.dataset.save]); PKMSG = [r]; PKN++; renderPacks(); });
   V.querySelectorAll("button[data-rm]").forEach(b => b.onclick = () => { PKRM = b.dataset.rm; PKMSG = null; renderPacks(); });
   V.querySelectorAll("button[data-rmno]").forEach(b => b.onclick = () => { PKRM = null; renderPacks(); });
   V.querySelectorAll("button[data-rmyes]").forEach(b => b.onclick = async () => { const p = PACKS[b.dataset.rmyes]; await dbDel(p.id); delete PACKS[p.id]; delete S.off[p.id]; save(); PKRM = null; rebuild(); W = null; PKMSG = [{ ok: true, text: `Removed ${p.title}. Your history with it is kept.` }]; renderPacks(); });
@@ -1074,9 +1278,9 @@ function renderPacks() {
 function show(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
-  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); } if (v === "keys") renderKeys();
+  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); } if (v === "keys") renderKeys(); if (v === "make") renderMake();
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; } show(b.dataset.v); });
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; NP = null; } show(b.dataset.v); });
 
 /* ---------- start ---------- */
 loadState(); setSound();
