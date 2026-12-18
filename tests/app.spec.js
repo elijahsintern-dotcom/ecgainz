@@ -181,6 +181,24 @@ test("feedback shows the key's status and the pack it came from", async ({ page 
   expect(errors).toEqual([]);
 });
 
+test("a case with an answer page shows the answer text, and the page behind a button", async ({ page }) => {
+  const errors = await open(page);
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a1b30000000049454e44ae426082", "hex");
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0, cases: cs => cs.map(c => ({ ...c, source: { label: "Test book, ECG 1", report: "The book says: test answer." }, answerImage: { bytes: png, mime: "image/png" } })) }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  await doCase(page);
+  await expect(page.locator("#stage .anst")).toContainText("Answer: Test book, ECG 1");
+  await expect(page.locator("#stage .anst")).toContainText("The book says: test answer.");
+  await expect(page.locator("#stage .ansc img")).toBeHidden();
+  await page.locator("#ansB").click();
+  await expect(page.locator("#stage .ansc img")).toBeVisible();
+  await page.locator("#ansF").click();
+  await expect(page.locator(".full img")).toHaveCount(1);
+  await page.locator("#fx").click();
+  await expect(page.locator(".full")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("on a phone, tapping the ECG opens it full screen and it closes again", async ({ page }, testInfo) => {
   test.skip(!isPhone(testInfo), "phone only");
   const errors = await open(page);
