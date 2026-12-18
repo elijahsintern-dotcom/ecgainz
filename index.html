@@ -1312,8 +1312,8 @@ function renderPacks() {
      <div class="pkrow"><label class="pkon"><input type="checkbox" data-on="${esc(p.id)}" ${S.off[p.id] ? "" : "checked"} aria-label="Use ${esc(p.title)} in workouts"></label>
       <div><h3 class="pkt">${esc(p.title)}</h3><p class="pkm">${p.own ? `<span class="tag own">Yours</span> ` : ""}v${p.version} · ${plural(p.cases.length, "case")} (${kinds(p)}) · by ${esc(p.author)}${unsaved(p) ? ` · <b class="s-miss">changes not saved to a file</b>` : ""}</p></div>
       <div class="pkn">${num(n.nw, "nn", "new")}${num(n.fail, "nf", "failed")}${num(n.due, "nd", "due")}</div></div>
-     <div class="pkmore"><details><summary>Keys, licence and sources</summary>
-      <p class="small muted">Keys: ${approved(p)} approved, ${p.cases.length - approved(p)} draft${p.basedOn ? ` · based on ${esc(p.basedOn.title || p.basedOn.id)}${p.basedOn.author ? ` by ${esc(p.basedOn.author)}` : ""}` : ""}</p>
+     <div class="pkmore"><details><summary>Approval, licence and sources</summary>
+      <p class="small muted">Answers: ${approved(p)} approved, ${p.cases.length - approved(p)} draft${p.basedOn ? ` · based on ${esc(p.basedOn.title || p.basedOn.id)}${p.basedOn.author ? ` by ${esc(p.basedOn.author)}` : ""}` : ""}</p>
       ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
       <p class="small muted"><b>Licence:</b> ${esc(p.licence)}<br><b>Sources:</b> ${esc(p.attribution)}</p></details>
       ${XP && XP.id === p.id ? `<div class="xp card"><h4 style="margin:0 0 6px">Export ${esc(p.title)}${edited(p).length ? ` with your ${plural(edited(p).length, "edited case")}` : ""}</h4>
