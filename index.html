@@ -294,7 +294,7 @@ td.st{white-space:nowrap;font-weight:500}
  <div class="wrap">
   <div class="brand">
    <svg viewBox="0 0 30 20" aria-hidden="true"><rect x="0" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><rect x="26" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><path d="M4 10H10L12 5L15 16L17 10H26" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round"/></svg>
-   <div><h1>ECG<span>ainz</span></h1><p>v0.7</p></div>
+   <div><h1>ECG<span>ainz</span></h1><p>v0.8</p></div>
   </div>
   <nav class="tabs" aria-label="Sections">
    <button data-v="workout" aria-current="true">Workout</button>
@@ -355,10 +355,11 @@ td.st{white-space:nowrap;font-weight:500}
 <script src="matcher.js"></script>
 <script src="findings.js"></script>
 <script src="pack.js"></script>
+<script src="backup.js"></script>
 <script>
 {
 /* ECGainz v0.7: one app, content from packs the user imports (CONTEXT.md, docs/adr/). */
-const M = window.ECGMatcher, P = window.ECGPack, CORE = window.ECGAINZ_FINDINGS;
+const M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, CORE = window.ECGAINZ_FINDINGS;
 const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
 const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
 const INTERVALS = [0, 1, 3, 7, 21, 60], PER_WORKOUT = 5;
@@ -367,7 +368,7 @@ const NB_MAX = 1, NB_GAP = [1, 4];
 const isNB = c => c.kind === "normal" || c.kind === "borderline";
 const TIERNAME = { C: "Critical", I: "Important", M: "Minor" };
 const WNAME = { critical: "Critical", high: "High", moderate: "Moderate" };
-const KEY = "ecgainz.v1", APPV = "0.7";
+const KEY = "ecgainz.v1", APPV = "0.8";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + "s")}`;
@@ -805,7 +806,11 @@ async function importFile(file) {
   let bytes; try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return { ok: false, text: `Couldn't read ${file.name}.` }; }
   const r = P.read(bytes, window.fflate, CORE);
   if (!r.ok) return { ok: false, text: `${file.name} wasn't imported.`, errors: r.errors };
-  const p = r.pack;
+  return importPack(r.pack, file.name);
+}
+// Adds or updates one checked pack on this device. name is what the user knows it by (a file name).
+async function importPack(p, name) {
+  const file = { name };
   // A pack may add findings, but two packs on one device can't define the same extra finding differently.
   for (const f of p.findings || []) for (const o of Object.values(PACKS)) if (o.id !== p.id) { const g = (o.findings || []).find(x => x.id === f.id); if (g && JSON.stringify(g) !== JSON.stringify(f)) return { ok: false, text: `${file.name} wasn't imported.`, errors: [`Its finding ${f.id} clashes with the same finding in ${o.title}.`] }; }
   const plan = P.importPlan(p, PACKS);
@@ -824,6 +829,41 @@ async function importFiles(files) {
   for (const f of files) out.push(await importFile(f));
   rebuild(); W = null; PKMSG = out; PKN++; renderPacks();
 }
+async function download(name, bytes, type) {
+  const blob = new Blob([bytes], { type });
+  try { const f = new File([blob], name, { type }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ files: [f], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---------- backup and restore: a full copy of this device, for your own devices only ---------- */
+let BKMSG = null, BKPEND = null; // last backup message; a read backup waiting for "replace?" confirmation
+const today = () => new Date().toISOString().slice(0, 10);
+async function makeBackup(withPacks) {
+  const bytes = B.make(S, PACKS, withPacks, window.fflate, P, APPV);
+  await download(`ECGainz backup ${today()}.ecgbackup`, bytes, "application/zip");
+  BKMSG = { ok: true, text: `Backup saved: ${plural(S.sessions.length, "workout")}${withPacks ? ` and ${plural(Object.keys(PACKS).length, "pack")}` : ", without packs"}. Keep it private: it holds your answers${withPacks ? " and your packs" : ""}.` };
+  renderPacks();
+}
+async function readBackupFile(file) {
+  let bytes; try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { BKMSG = { ok: false, text: `Couldn't read ${file.name}.` }; return renderPacks(); }
+  const r = B.read(bytes, window.fflate, P, CORE);
+  if (!r.ok) { BKMSG = { ok: false, text: `${file.name} wasn't restored. Nothing changed.`, errors: r.errors }; return renderPacks(); }
+  r.name = file.name;
+  if (S.sessions.length || Object.keys(S.cards).length) { BKPEND = r; BKMSG = null; return renderPacks(); }
+  await restoreBackup(r);
+}
+async function restoreBackup(r) {
+  BKPEND = null;
+  const notes = [];
+  for (const p of r.included) { const m = await importPack(p, p.title); if (m.ok) notes.push(m.text); }
+  S = Object.assign(fresh(), r.state); if (!S.off) S.off = {};
+  syncDay(); save(); rebuild(); W = null; RV = null;
+  const missing = r.packs.filter(x => !PACKS[x.id] || PACKS[x.id].version < x.version);
+  BKMSG = { ok: true, text: `Restored ${plural(S.sessions.length, "workout")} from ${r.name}${r.made ? ` (saved ${r.made.slice(0, 10)})` : ""}.`, errors: [...notes, ...r.errors.map(e => "Not restored: " + e), ...missing.map(x => `Still needed: ${x.title} version ${x.version}. Import its pack file to see those cases again.`)] };
+  if (!BKMSG.errors.length) delete BKMSG.errors;
+  renderPacks();
+}
+
 // AnkiDroid-style counts per pack: never tried, critical miss last time, and tried cases due now.
 function pkCounts(p) {
   let nw = 0, fail = 0, due = 0;
@@ -850,7 +890,17 @@ function renderPacks() {
       ${PKRM === p.id ? `<span class="small">Remove this pack from this device? Your history with it is kept.</span><button class="pri" data-rmyes="${esc(p.id)}">Remove</button><button class="ghost" data-rmno="1">Keep</button>` : `<button class="ghost" data-rm="${esc(p.id)}">Remove</button>`}</div></li>`; }).join("")}</ul>` : ""}
    <div class="card mixc"><h3>Case mix</h3>
     <label class="opt"><input type="radio" name="mix" value="limited" ${S.mix !== "free" ? "checked" : ""}><span>At most one normal or borderline ECG per workout, one every 1 to 4 workouts</span></label>
-    <label class="opt"><input type="radio" name="mix" value="free" ${S.mix === "free" ? "checked" : ""}><span>Mix normal and borderline ECGs in freely</span></label></div>`;
+    <label class="opt"><input type="radio" name="mix" value="free" ${S.mix === "free" ? "checked" : ""}><span>Mix normal and borderline ECGs in freely</span></label></div>
+   <div class="card mixc" id="bkc"><h3>Backup</h3>
+    <p class="small muted" style="margin:0 0 10px">Save your history, settings and packs to one file, then restore it on another device or after clearing this browser. Keep the file private: it holds your answers and any private packs.</p>
+    <label class="opt"><input type="checkbox" id="bkp" ${Object.keys(PACKS).length ? "checked" : "disabled"}><span>Include my packs (a bigger file, but nothing to re-import)</span></label>
+    <div class="row" style="margin-top:10px"><button class="pri" id="bkd">Download backup</button><button id="bkr">Restore from a backup</button><input type="file" id="bkf" accept=".ecgbackup" hidden></div>
+    ${BKPEND ? `<div class="bkconfirm" role="alert" style="margin-top:12px"><p class="small" style="margin:0 0 8px"><b>Replace this device's history with the backup?</b> This device: ${plural(S.sessions.length, "workout")}. The backup${BKPEND.made ? ` (${BKPEND.made.slice(0, 10)})` : ""}: ${plural(BKPEND.state.sessions.length, "workout")}${BKPEND.included.length ? ` and ${plural(BKPEND.included.length, "pack")}` : ""}. Anything not in the backup is lost.</p><div class="row"><button class="pri" id="bkyes">Replace</button><button class="ghost" id="bkno">Cancel</button></div></div>` : ""}
+    ${BKMSG ? `<div id="bkm" role="status" style="margin-top:12px"><p class="msg ${BKMSG.ok ? "ok" : "err"}" style="margin:4px 0">${esc(BKMSG.text)}</p>${BKMSG.errors ? `<ul class="small" style="margin:0">${BKMSG.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div>` : ""}</div>`;
+  $("bkd").onclick = () => makeBackup($("bkp").checked);
+  $("bkr").onclick = () => $("bkf").click();
+  $("bkf").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) readBackupFile(f); };
+  if ($("bkyes")) { $("bkyes").onclick = () => restoreBackup(BKPEND); $("bkno").onclick = () => { BKPEND = null; BKMSG = { ok: true, text: "Restore cancelled. Nothing changed." }; renderPacks(); }; }
   $("pkf").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) importFiles(fs); };
   const dr = $("pkdrop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); dr.classList.remove("over"); importFiles([...e.dataTransfer.files]); };
   V.querySelectorAll("input[data-on]").forEach(x => x.onchange = () => { if (x.checked) delete S.off[x.dataset.on]; else S.off[x.dataset.on] = true; x.closest(".pk").classList.toggle("off", !x.checked); save(); W = null; });
@@ -866,7 +916,7 @@ function show(v) {
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
   if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); }
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") PKMSG = null; show(b.dataset.v); });
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; } show(b.dataset.v); });
 
 /* ---------- start ---------- */
 loadState(); setSound();

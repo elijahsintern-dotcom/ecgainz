@@ -13,6 +13,10 @@ Pack files never go in this repo or on the Pages site (see `docs/adr/0001`). Kee
 - Format: a zip holding `pack.json` plus `signals/*.json` or `images/*`. `pack.js` reads, writes and checks it.
 - Building the PTB-XL starter pack from the v0.5 case data: `node tools/build-ptbxl-pack.js <old data.js> <output.ecgpack>`.
 
+## Backups
+
+On the Packs tab, **Download backup** saves your history, settings and (optionally) your packs to one `.ecgbackup` file. **Restore from a backup** puts them back on another device or after clearing the browser. Keep backups private; `backup.js` reads and writes them.
+
 ## Words and decisions
 
 - `CONTEXT.md`: the glossary (pack, case, override, reconcile, ...).

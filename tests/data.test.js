@@ -164,3 +164,24 @@ test("matcher: suggestions appear after two letters and are capped at six", () =
   assert.equal(M.suggest(IDX, "s").length, 0);
 });
 
+
+const BK = require("../backup.js");
+test("backup: history and packs round-trip; without packs only the list of packs is kept", () => {
+  const pack = read(makePack()).pack;
+  const state = { cards: { "test-pack/ta1": { box: 1, due: 2, hist: [{ verdict: "pass" }] } }, sessions: [{ wk: 1, results: [] }], mix: "free" };
+  const withP = BK.read(BK.make(state, { [pack.id]: pack }, true, fflate, P, "test"), fflate, P, FINDINGS);
+  assert.ok(withP.ok, (withP.errors || []).join("; "));
+  assert.deepEqual(withP.state, state);
+  assert.equal(withP.included.length, 1);
+  assert.equal(withP.included[0].cases.length, 10);
+  const noP = BK.read(BK.make(state, { [pack.id]: pack }, false, fflate, P), fflate, P, FINDINGS);
+  assert.equal(noP.included.length, 0);
+  assert.deepEqual(noP.packs.map(x => [x.id, x.version]), [["test-pack", 1]]);
+});
+
+test("backup: other files are refused with a reason", () => {
+  assert.match(BK.read(Buffer.from("junk"), fflate, P, FINDINGS).errors[0], /couldn't be opened/);
+  assert.match(BK.read(makePack(), fflate, P, FINDINGS).errors[0], /no backup.json/);
+  const bad = fflate.zipSync({ "backup.json": new TextEncoder().encode(JSON.stringify({ kind: "ecgainz-backup", version: 1, state: {} })) });
+  assert.match(BK.read(bad, fflate, P, FINDINGS).errors[0], /missing or damaged/);
+});
