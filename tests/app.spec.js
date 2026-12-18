@@ -66,7 +66,7 @@ async function doCase(page) {
 
 test("with no packs, there's no sign-in and the workout asks for a pack", async ({ page }) => {
   const errors = await open(page);
-  expect(await page.locator("nav.tabs button:not([hidden])").evaluateAll(bs => bs.map(b => b.dataset.v))).toEqual(["workout", "review", "packs", "about"]);
+  expect(await page.locator("nav.tabs button:not([hidden])").evaluateAll(bs => bs.map(b => b.dataset.v))).toEqual(["workout", "review", "packs", "keys", "about"]);
   await expect(page.locator("#v-workout")).toContainText("No packs yet");
   await page.locator("#gopk").click();
   await expect(page.getByRole("heading", { name: "Packs" })).toBeVisible();
@@ -297,5 +297,99 @@ test("a backup without packs says which pack files to import again", async ({ pa
   await expect(page.locator("#bkm")).toContainText("Still needed: Test pack version 1");
   await importPack(page, makePack());
   await tab(page, "review"); await expect(page.locator("#v-review ol.hist .hrow")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+const { P: PK, fflate: FF } = require("./load");
+const FINDINGS = require("../findings.js");
+const readPack = file => PK.read(require("fs").readFileSync(file), FF, FINDINGS);
+
+test("key edits: save, use in feedback, refuse a broken key, and go back to the pack's key", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "keys");
+  await expect(page.locator(".kcase h3")).toContainText("Ventricular tachycardia (t 1)");
+  // A key with no findings is refused.
+  await page.locator("button[data-del='0']").click();
+  await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Not saved");
+  await page.locator(".klist button").first().click(); // drop the draft
+  await page.locator("select[data-tier='0']").selectOption("I");
+  await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter");
+  await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Saved. Your workouts now use your key");
+  await expect(page.locator(".klist")).toContainText("edited");
+  // The workout scores with the edited key, and links back to the editor.
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await expect(page.locator(".keyedit")).toContainText("Your edit");
+  await expect(page.locator("#stage")).toContainText("Atrial fibrillation");
+  await page.locator("#edk").click();
+  await expect(page.locator("#v-keys")).toBeVisible();
+  await page.locator("#krev").click();
+  await expect(page.locator("#kmsg")).toContainText("Back to the pack's key");
+  await expect(page.locator(".klist")).not.toContainText("edited");
+  // Edits survive a reload.
+  await page.locator("select[data-tier='0']").selectOption("M");
+  await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter");
+  await page.locator("#ksave").click();
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+  await tab(page, "keys");
+  await expect(page.locator(".klist")).toContainText("edited");
+  expect(errors).toEqual([]);
+});
+
+test("a pack update that changes an edited key flags it for review; keep mine or take the pack's", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack());
+  await tab(page, "keys");
+  await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter"); await page.locator("#ksave").click();
+  await page.locator(".klist button").nth(1).click();
+  await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter"); await page.locator("#ksave").click();
+  // Version 2 changes both edited cases' keys.
+  const v2 = makePack({ version: 2, cases: cs => cs.map((c, i) => i < 2 ? { ...c, key: [{ ...c.key[0], note: "Changed in v2" }] } : c) });
+  expect(await importPack(page, v2)).toContain("2 cases you edited changed in the pack");
+  await expect(page.locator(".pked")).toContainText("2 to review");
+  await page.locator("button[data-keys]").click();
+  await expect(page.locator(".kclash")).toContainText("The pack changed this key");
+  await page.locator("#kkeep").click();
+  await expect(page.locator("#kmsg")).toContainText("Kept your edit");
+  await expect(page.locator(".kclash")).toHaveCount(0);
+  await page.locator(".klist button", { hasText: "review" }).click();
+  await page.locator("#ktake").click();
+  await expect(page.locator("#kmsg")).toContainText("Now using the pack's new key");
+  await tab(page, "packs");
+  await expect(page.locator(".pked")).toContainText("1 edited key");
+  await expect(page.locator(".pked")).not.toContainText("to review");
+  expect(errors).toEqual([]);
+});
+
+test("export with edits: a new version updates this device; a new pack based on it is a separate fork", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Export downloads only on desktop");
+  const errors = await open(page);
+  await importPack(page, makePack());
+  await tab(page, "keys");
+  await page.locator("select[data-tier='0']").selectOption("I"); await page.locator("#ksave").click();
+  await tab(page, "packs");
+  // Fork first: the original stays as it is, edits included.
+  await page.locator("button[data-xp]").click();
+  await page.locator("input[name=xpm][value=fork]").check();
+  await page.locator("#xpt").fill("My VT pack"); await page.locator("#xpa").fill("Tester");
+  const [f1] = await Promise.all([page.waitForEvent("download"), page.locator("#xpgo").click()]);
+  const fork = readPack(await f1.path());
+  expect(fork.ok).toBe(true);
+  expect(fork.pack.title).toBe("My VT pack"); expect(fork.pack.version).toBe(1); expect(fork.pack.author).toBe("Tester");
+  expect(fork.pack.id).not.toBe("test-pack"); expect(fork.pack.basedOn.id).toBe("test-pack");
+  expect(fork.pack.cases[0].key[0].tier).toBe("I");
+  expect(fork.pack.cases[0].status).toMatchObject({ state: "draft", draftedBy: "Tester" });
+  await expect(page.locator(".pked")).toContainText("1 edited key");
+  // New version: this device moves to v2 and keeps no separate edits.
+  await page.locator("button[data-xp]").click();
+  await expect(page.locator("#xpa")).toHaveValue("Tester");
+  const [f2] = await Promise.all([page.waitForEvent("download"), page.locator("#xpgo").click()]);
+  const v2 = readPack(await f2.path());
+  expect(v2.pack.id).toBe("test-pack"); expect(v2.pack.version).toBe(2); expect(v2.pack.cases[0].key[0].tier).toBe("I");
+  await expect(page.locator("#pkm")).toContainText("This device now uses that version");
+  await expect(page.locator(".pk")).toContainText("v2");
+  await expect(page.locator(".pked")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

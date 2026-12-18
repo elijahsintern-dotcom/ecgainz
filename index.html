@@ -287,6 +287,23 @@ td.st{white-space:nowrap;font-weight:500}
 @media(max-width:600px){.pk{padding:14px}.pkhead{display:none}.pklist{margin-top:20px}.pkrow{grid-template-columns:auto minmax(0,1fr);row-gap:6px}.pkn{grid-column:2;gap:14px;font-size:14px}.pkn span{width:auto}.pkn small{position:static;width:auto;height:auto;clip:auto;font-weight:400}.pkmore{margin-left:50px}.pkt{font-size:16px}}
 .mixc{margin-top:20px}
 .mixc h3{margin:0 0 6px;font-size:18px}
+/* ---------- keys editor ---------- */
+.kbar{margin:0 0 14px}.kbar select{min-height:40px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink);padding:0 10px}
+.kon{display:flex;gap:6px;align-items:center;margin-left:auto}
+.ked{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:20px;align-items:start}
+.klist{list-style:none;margin:0;padding:0;background:var(--card);border-radius:12px;box-shadow:var(--shadow);max-height:80vh;overflow:auto}
+.klist button{display:grid;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid var(--line);padding:10px 14px;min-height:0;font-weight:400}
+.klist li:first-child button{border-top:0}.klist button[aria-current=true]{background:var(--field);box-shadow:inset 3px 0 var(--red)}
+.klist small{color:var(--mute);font-size:12px}
+.kcase h4{margin:18px 0 6px;font-size:16px}
+.ktab select,.kq select,.knote,.kadd,.kcase textarea,.xp input{border:1px solid var(--line2);border-radius:6px;background:var(--field);color:var(--ink);padding:6px 8px;font:inherit;font-size:14px}
+.kcase textarea{width:100%}.kadd{width:130px;margin-top:4px}.kadd.wide{flex:1;width:auto}.knote{width:100%;min-width:120px}
+.kchips{display:flex;flex-wrap:wrap;gap:4px}.kchip{display:inline-flex;align-items:center;gap:2px;font-size:13px;border:1px solid var(--line2);border-radius:6px;padding:0 0 0 8px}
+.kchip button{min-height:26px;min-width:26px;padding:0;border:0;color:var(--mute)}
+.kq{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}.kopt{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.kclash{margin:12px 0;padding:12px 14px;border-radius:8px;border:1px solid var(--crit);background:color-mix(in srgb,var(--crit) 8%,transparent)}
+.xp{margin:10px 0;display:grid;gap:6px;flex-basis:100%}.xp label.small{display:grid;gap:4px}.pked{display:inline-flex;gap:8px;align-items:center}
+@media(max-width:800px){.ked{grid-template-columns:1fr}.klist{max-height:240px}}
 </style>
 </head>
 <body>
@@ -294,12 +311,13 @@ td.st{white-space:nowrap;font-weight:500}
  <div class="wrap">
   <div class="brand">
    <svg viewBox="0 0 30 20" aria-hidden="true"><rect x="0" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><rect x="26" y="3" width="4" height="14" rx="1.5" fill="var(--red)"/><path d="M4 10H10L12 5L15 16L17 10H26" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round"/></svg>
-   <div><h1>ECG<span>ainz</span></h1><p>v0.8</p></div>
+   <div><h1>ECG<span>ainz</span></h1><p>v0.9</p></div>
   </div>
   <nav class="tabs" aria-label="Sections">
    <button data-v="workout" aria-current="true">Workout</button>
    <button data-v="review">Review</button>
    <button data-v="packs">Packs</button>
+   <button data-v="keys">Keys</button>
    <button data-v="about">How it works</button>
   </nav>
   <div class="who">
@@ -314,6 +332,7 @@ td.st{white-space:nowrap;font-weight:500}
 <section class="view" id="v-workout" aria-live="polite"><p class="lead">Loading…</p></section>
 <section class="view" id="v-review" hidden></section>
 <section class="view" id="v-packs" hidden></section>
+<section class="view" id="v-keys" hidden></section>
 
 <section class="view" id="v-about" hidden>
  <h2 class="h2">How it works</h2>
@@ -368,7 +387,7 @@ const NB_MAX = 1, NB_GAP = [1, 4];
 const isNB = c => c.kind === "normal" || c.kind === "borderline";
 const TIERNAME = { C: "Critical", I: "Important", M: "Minor" };
 const WNAME = { critical: "Critical", high: "High", moderate: "Moderate" };
-const KEY = "ecgainz.v1", APPV = "0.8";
+const KEY = "ecgainz.v1", APPV = "0.9";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + "s")}`;
@@ -395,7 +414,9 @@ function rebuild() {
   for (const p of Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title))) {
     for (const f of p.findings || []) FBY.set(f.id, f);
     for (const c of p.cases) {
-      const x = { ...c, uid: uidOf(p.id, c.id), pack: p };
+      const x = { ...c, uid: uidOf(p.id, c.id), pack: p, base: KEYPARTS(c) };
+      const o = S.overrides && S.overrides[x.uid];
+      if (o) { Object.assign(x, { key: o.key, decisions: o.decisions, extras_ok: o.extras_ok, notes: o.notes, edited: true }); x.clash = o.base !== keyHash(c); }
       if (c.media.type === "image") { const u = URL.createObjectURL(new Blob([c.media.bytes], { type: c.media.mime })); URLS.push(u); x.img = u; }
       if (typeof c.answerImage === "string") x.ansOld = true; // imported before v0.7 kept only the file name
       if (c.answerImage && c.answerImage.bytes) { const u = URL.createObjectURL(new Blob([c.answerImage.bytes], { type: c.answerImage.mime })); URLS.push(u); x.ansImg = u; }
@@ -410,13 +431,13 @@ function rebuild() {
 const inUse = () => CASES.filter(c => !S.off[c.pack.id]);
 
 /* ---------- learner state: one history across all packs ---------- */
-const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, sound: false, wk: 0, nbNext: 1, sessions: [], off: {}, mix: "limited" });
+const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, sound: false, wk: 0, nbNext: 1, sessions: [], off: {}, mix: "limited", overrides: {} });
 let S = fresh();
 const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 function syncDay() { if (!S.start) S.start = midnight(Date.now()); S.day = Math.max(S.day || 0, Math.round((midnight(Date.now()) - S.start) / 864e5) + (S.dayOff || 0)); }
 function loadState() {
   S = fresh(); try { const x = JSON.parse(localStorage.getItem(KEY)); if (x) S = Object.assign(S, x); } catch (e) {}
-  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.off) S.off = {};
+  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {};
   syncDay(); save();
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -679,7 +700,7 @@ function renderFeedback(c) {
   $("stage").innerHTML = `<div class="verdict ${sc.verdict}" role="status"><svg class="vicon" viewBox="0 0 48 48" aria-hidden="true">${icon}</svg><div><div class="big">${V[0]}</div><p>${esc(V[1])}</p></div><div class="sc">${Math.round(sc.pct * 100)}%</div></div>
   <div class="fb">
    <div class="card"><p class="muted small" style="margin:0">${KINDNAME[c.kind]}, ${esc(c.pack.title)}${src.label ? `, ${esc(src.label)}` : ""}</p><h3 style="font-size:24px;margin:2px 0 0">${esc(c.title)}</h3>
-    ${draft ? `<p class="small keydraft" style="margin:6px 0 0"><span class="tag tI">Draft key</span> ${esc(statusText(c.status))}</p>` : ""}</div>
+    ${c.edited ? `<p class="small keyedit" style="margin:6px 0 0"><span class="tag tM">Your edit</span> Scored with your own key for this case.</p>` : draft ? `<p class="small keydraft" style="margin:6px 0 0"><span class="tag tI">Draft key</span> ${esc(statusText(c.status))}</p>` : ""}</div>
    <div class="card"><h3>Findings</h3><div class="scroll"><table class="stack"><thead><tr><th>Tier</th><th>Key finding</th><th>Result</th><th>Points</th><th>Note</th></tr></thead><tbody>
     ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
     ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
@@ -694,8 +715,9 @@ function renderFeedback(c) {
     <p class="small muted" style="margin:8px 0 0">Key status: ${esc(statusText(c.status))} · ${esc(c.pack.title)} v${c.pack.version}</p></div>
    ${c.ansOld ? `<div class="card ansc"><p class="small" style="margin:0">This pack has an answer page for this case, but it was imported with an older version of ECGainz that didn't keep it. On the Packs tab, remove ${esc(c.pack.title)} and import it again to see the answer pages. Your history is kept.</p></div>` : ""}
    ${c.ansImg ? `<div class="card ansc"><button id="ansB" aria-expanded="false" aria-controls="ansP">Show the answer page</button><div id="ansP" hidden><button class="ansimg" id="ansF" aria-label="Open the answer page full screen"><img src="${c.ansImg}" alt="${esc(src.label ? `Answer page, ${src.label}` : "Answer page")}"></button><p class="small muted" style="margin:8px 0 0">Click the page to open it full screen and zoom.</p></div></div>` : ""}
-   <div class="row end"><button class="pri" id="nx">${nd ? "Finish and review session" : "Next case"}</button></div>
+   <div class="row end"><button class="ghost" id="edk">Edit this key</button><span class="sp"></span><button class="pri" id="nx">${nd ? "Finish and review session" : "Next case"}</button></div>
   </div>`;
+  $("edk").onclick = () => openKeys(c.uid);
   $("nx").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
   if ($("ansB")) $("ansB").onclick = () => { const p = $("ansP"), o = p.hidden; p.hidden = !o; $("ansB").setAttribute("aria-expanded", String(o)); $("ansB").textContent = o ? "Hide the answer page" : "Show the answer page"; if (o) p.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
   if ($("ansF")) $("ansF").onclick = () => openFull(c, c.ansImg);
@@ -800,6 +822,127 @@ function renderSession(i, V = $("v-review"), done = false) {
   V.querySelectorAll("details[data-u]").forEach(d => d.ontoggle = () => { const el = d.querySelector(".rv-ecg"), c = eff(d.dataset.u); if (d.open && c && !el.innerHTML) drawEcg(c, el); });
 }
 
+
+/* ---------- key edits (overrides): your own answer keys, kept on top of each pack ---------- */
+// S.overrides[uid] = { key, decisions, extras_ok, notes, base, at }. base fingerprints the pack's key when you edited it:
+// if a later pack version changes that key, the case needs Reconcile (CONTEXT.md).
+const KEYPARTS = c => ({ key: c.key, decisions: c.decisions, extras_ok: c.extras_ok, notes: c.notes });
+const keyHash = c => JSON.stringify([c.key, c.decisions, c.extras_ok, c.notes]);
+const edited = p => p.cases.filter(c => S.overrides[uidOf(p.id, c.id)]);
+const clashes = p => CASES.filter(c => c.pack.id === p.id && c.clash);
+let KY = { pack: null, uid: null, draft: null, msg: null, only: false };
+function openKeys(uid) { const c = eff(uid); if (c) { KY.pack = c.pack.id; KY.uid = uid; KY.draft = null; KY.msg = null; } show("keys"); scrollTo({ top: 0 }); }
+// Checks one case's edited key with the same rules as a pack file.
+function checkKey(c, d) {
+  const m = { format: P.FORMAT, formatVersion: P.FORMAT_VERSION, id: "check", version: 1, title: "x", author: "x", licence: "x", attribution: "x", findings: c.pack.findings || [],
+    cases: [{ ...c, media: { type: "image", file: "images/x.jpg" }, answerImage: null, ...d, pack: undefined }] };
+  return P.validate(m, CORE).map(e => e.replace(/^case [^:]+: /, ""));
+}
+function renderKeys() {
+  const V = $("v-keys"), packs = Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title));
+  if (!packs.length) { V.innerHTML = `<h2 class="h2">Keys</h2><p class="lead">Import a pack first. Then you can edit any case's answer key here.</p>`; return; }
+  if (!PACKS[KY.pack]) KY.pack = packs[0].id;
+  const p = PACKS[KY.pack], list = CASES.filter(c => c.pack.id === p.id && (!KY.only || c.edited));
+  if (!KY.uid || !CBY.get(KY.uid) || CBY.get(KY.uid).pack.id !== p.id) { KY.uid = (list[0] || CASES.find(c => c.pack.id === p.id)).uid; KY.draft = null; }
+  const c = eff(KY.uid);
+  if (!KY.draft || KY.draft.uid !== c.uid) KY.draft = { uid: c.uid, ...structuredClone(KEYPARTS(c)) };
+  const d = KY.draft, nE = edited(p).length, nC = clashes(p).length;
+  const chipList = (arr, kind, i) => `<span class="kchips">${arr.filter(x => kind !== "accept" || x !== d.key[i].id).map(x => `<span class="kchip">${esc(stmt(x))}<button type="button" aria-label="Remove ${esc(stmt(x))}" data-rmx="${kind}:${i}:${esc(x)}">×</button></span>`).join("") || `<span class="muted small">none</span>`}</span>`;
+  V.innerHTML = `<h2 class="h2">Keys</h2><p class="lead">Change any case's answer key. Your edits are kept on top of the pack, so a pack update never overwrites them. If an update changes a key you edited, the case is flagged here for you to review.</p>
+   <div class="row kbar"><label for="kpk" class="small">Pack</label><select id="kpk">${packs.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
+    <span class="small muted">${plural(nE, "edited case")}${nC ? ` · <b class="s-miss">${nC} to review</b>` : ""}</span>
+    <label class="small kon"><input type="checkbox" id="konly" ${KY.only ? "checked" : ""}> Only edited</label></div>
+   <div class="ked"><ul class="klist">${list.map(x => `<li><button data-u="${esc(x.uid)}" aria-current="${x.uid === c.uid}"><span>${esc(x.source?.label || x.id)}: ${esc(x.title)}</span><small>${esc(KINDNAME[x.kind])}${x.edited ? ` · <b class="s-ok">edited</b>` : ""}${x.clash ? ` · <b class="s-miss">review</b>` : ""}</small></button></li>`).join("") || `<li class="muted small" style="padding:12px">No edited cases yet.</li>`}</ul>
+   <div class="card kcase">
+    <p class="muted small" style="margin:0">${esc(KINDNAME[c.kind])} · ${esc(c.pack.title)} v${c.pack.version}${c.source?.label ? ` · ${esc(c.source.label)}` : ""}</p>
+    <h3 style="margin:2px 0 8px;font-size:22px">${esc(c.title)}</h3>
+    <p class="small" style="margin:0 0 10px">${esc(c.stem)}</p><div class="ecg" id="kecg"></div>
+    ${c.clash ? `<div class="kclash" role="alert"><p style="margin:0 0 8px"><b>The pack changed this key since you edited it.</b> The pack's key is now:</p>
+      <ul class="small" style="margin:0 0 8px">${c.base.key.map(k => `<li>${esc(stmt(k.id))} <span class="tag t${k.tier}">${TIERNAME[k.tier]}</span></li>`).join("")}${c.base.decisions.map(q => `<li>${esc(q.q)} <b>${esc(q.options[q.answer])}</b></li>`).join("")}</ul>
+      <div class="row"><button class="pri" id="kkeep">Keep my edit</button><button id="ktake">Use the pack's key</button></div></div>` : ""}
+    <h4>Findings</h4>
+    <div class="scroll"><table class="stack ktab"><thead><tr><th>Finding</th><th>Tier</th><th>Also full credit</th><th>Half credit</th><th>Note</th><th></th></tr></thead><tbody>
+    ${d.key.map((it, i) => `<tr><td><b>${esc(stmt(it.id))}</b></td>
+      <td><select data-tier="${i}" aria-label="Tier for ${esc(stmt(it.id))}">${["C", "I", "M"].map(t => `<option value="${t}" ${t === it.tier ? "selected" : ""}>${TIERNAME[t]}</option>`).join("")}</select></td>
+      <td>${chipList(it.accept, "accept", i)}<input class="kadd" data-add="accept:${i}" placeholder="Type, then Enter" aria-label="Add a full-credit alternative"></td>
+      <td>${chipList(it.partial, "partial", i)}<input class="kadd" data-add="partial:${i}" placeholder="Type, then Enter" aria-label="Add a half-credit alternative"></td>
+      <td><input class="knote" data-note="${i}" value="${esc(it.note || "")}" aria-label="Note"></td>
+      <td><button class="ghost" data-del="${i}">Remove</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <form class="row kaddf" id="kaf"><input id="kai" class="kadd wide" placeholder="Add a finding to the key" aria-label="Add a finding to the key"><button>Add</button></form>
+    <p class="small muted" style="margin:6px 0 0">Fair extras (no penalty if entered): ${chipList(d.extras_ok, "extras", -1)} <input class="kadd" data-add="extras:-1" placeholder="Type, then Enter" aria-label="Add a fair extra"></p>
+    ${d.decisions.length ? `<h4>Next-step questions</h4>${d.decisions.map((q, i) => `<fieldset class="kq"><legend><b>${esc(q.q)}</b></legend>
+      <label class="small">Weight <select data-w="${i}">${["critical", "high", "moderate"].map(w => `<option value="${w}" ${w === q.weight ? "selected" : ""}>${WNAME[w]}</option>`).join("")}</select></label>
+      ${q.options.map((o, j) => `<div class="kopt"><label><input type="radio" name="ka${i}" data-ans="${i}:${j}" ${j === q.answer ? "checked" : ""}> ${esc(o)}</label><label class="small muted"><input type="checkbox" data-uns="${i}:${j}" ${(q.unsafe || []).includes(j) ? "checked" : ""} ${j === q.answer ? "disabled" : ""}> unsafe</label></div>`).join("")}
+      <label class="small">Explanation<textarea data-ex="${i}" rows="2">${esc(q.explain)}</textarea></label></fieldset>`).join("")}` : ""}
+    <h4>Teaching notes</h4><label class="sr" for="knotes">Teaching notes, one per line</label><textarea id="knotes" rows="4">${esc(d.notes.join("\n"))}</textarea>
+    <div class="row" style="margin-top:14px"><button class="pri" id="ksave">Save my edit</button>${c.edited ? `<button class="ghost" id="krev">Go back to the pack's key</button>` : ""}<span class="small ${KY.msg && !KY.msg.ok ? "s-miss" : "s-ok"}" id="kmsg" role="status">${esc(KY.msg?.text || "")}</span></div>
+    ${KY.msg?.errors ? `<ul class="small s-miss">${KY.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+   </div></div>`;
+  drawEcg(c, $("kecg"));
+  const redraw = () => { KY.msg = null; renderKeys(); };
+  $("kpk").onchange = e => { KY.pack = e.target.value; KY.uid = null; KY.draft = null; KY.msg = null; renderKeys(); };
+  $("konly").onchange = e => { KY.only = e.target.checked; KY.uid = null; KY.draft = null; renderKeys(); };
+  V.querySelectorAll(".klist button[data-u]").forEach(b => b.onclick = () => { KY.uid = b.dataset.u; KY.draft = null; KY.msg = null; renderKeys(); });
+  V.querySelectorAll("select[data-tier]").forEach(s => s.onchange = () => { d.key[+s.dataset.tier].tier = s.value; });
+  V.querySelectorAll("input[data-note]").forEach(s => s.oninput = () => { d.key[+s.dataset.note].note = s.value; });
+  V.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { d.key.splice(+b.dataset.del, 1); redraw(); });
+  V.querySelectorAll("button[data-rmx]").forEach(b => b.onclick = () => { const [k, i, id] = b.dataset.rmx.split(":"); const arr = k === "extras" ? d.extras_ok : d.key[+i][k]; arr.splice(arr.indexOf(id), 1); redraw(); });
+  const find = v => { const m = M.match(IDX, v.trim()); return m.status === "ACCEPT" ? m.id : null; };
+  V.querySelectorAll("input[data-add]").forEach(inp => inp.onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault();
+    const id = find(inp.value); if (!id) { KY.msg = { ok: false, text: `"${inp.value}" isn't a finding on the list.` }; return renderKeys(); }
+    const [k, i] = inp.dataset.add.split(":"), arr = k === "extras" ? d.extras_ok : d.key[+i][k]; if (!arr.includes(id)) arr.push(id); redraw(); });
+  $("kaf").onsubmit = e => { e.preventDefault(); const v = $("kai").value, id = find(v);
+    if (!id) { KY.msg = { ok: false, text: `"${v}" isn't a finding on the list.` }; return renderKeys(); }
+    if (d.key.some(k => k.id === id)) { KY.msg = { ok: false, text: `${stmt(id)} is already in the key.` }; return renderKeys(); }
+    d.key.push({ id, tier: FBY.get(id)?.tier || "I", accept: [id], partial: [], note: "" }); redraw(); };
+  V.querySelectorAll("select[data-w]").forEach(s => s.onchange = () => { d.decisions[+s.dataset.w].weight = s.value; });
+  V.querySelectorAll("input[data-ans]").forEach(r => r.onchange = () => { const [i, j] = r.dataset.ans.split(":").map(Number), q = d.decisions[i]; q.answer = j; q.unsafe = (q.unsafe || []).filter(u => u !== j); redraw(); });
+  V.querySelectorAll("input[data-uns]").forEach(x => x.onchange = () => { const [i, j] = x.dataset.uns.split(":").map(Number), q = d.decisions[i]; q.unsafe = (q.unsafe || []).filter(u => u !== j); if (x.checked) q.unsafe.push(j); q.unsafe.sort(); });
+  V.querySelectorAll("textarea[data-ex]").forEach(t => t.oninput = () => { d.decisions[+t.dataset.ex].explain = t.value; });
+  $("knotes").oninput = e => { d.notes = e.target.value.split("\n").map(s => s.trim()).filter(Boolean); };
+  $("ksave").onclick = () => {
+    const parts = { key: d.key, decisions: d.decisions, extras_ok: d.extras_ok, notes: d.notes }, errs = checkKey(c, parts);
+    if (errs.length) { KY.msg = { ok: false, text: "Not saved. Fix these first:", errors: errs }; return renderKeys(); }
+    if (keyHash(parts) === keyHash(c.base)) delete S.overrides[c.uid];
+    else S.overrides[c.uid] = { ...structuredClone(parts), base: keyHash(c.base), at: new Date().toISOString() };
+    save(); rebuild(); W = null; KY.draft = null; KY.msg = { ok: true, text: S.overrides[c.uid] ? "Saved. Your workouts now use your key for this case." : "Saved. This matches the pack's key, so no edit is kept." }; renderKeys();
+  };
+  if ($("krev")) $("krev").onclick = () => { delete S.overrides[c.uid]; save(); rebuild(); W = null; KY.draft = null; KY.msg = { ok: true, text: "Back to the pack's key." }; renderKeys(); };
+  if ($("kkeep")) $("kkeep").onclick = () => { S.overrides[c.uid].base = keyHash(c.base); save(); rebuild(); KY.msg = { ok: true, text: "Kept your edit." }; renderKeys(); };
+  if ($("ktake")) $("ktake").onclick = () => { delete S.overrides[c.uid]; save(); rebuild(); W = null; KY.draft = null; KY.msg = { ok: true, text: "Now using the pack's new key." }; renderKeys(); };
+}
+
+/* ---------- export a pack with your edits (CONTEXT.md: Export, Fork) ---------- */
+let XP = null; // { id, mode: "version" | "fork", title, author, msg }
+function packWithEdits(p) {
+  return { ...p, cases: p.cases.map(c => { const o = S.overrides[uidOf(p.id, c.id)]; if (!o) return c;
+    return { ...c, key: o.key, decisions: o.decisions, extras_ok: o.extras_ok, notes: o.notes, status: { state: "draft", draftedBy: XP.author || "ECGainz user", approvedBy: null, approvedAt: null, note: `Edited from ${p.title} v${p.version}` } }; }) };
+}
+async function exportPack() {
+  const p = PACKS[XP.id], base = packWithEdits(p);
+  delete base.imported;
+  let out;
+  if (XP.mode === "version") out = { ...base, version: p.version + 1, made: today() };
+  else {
+    const slug = (XP.title || p.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "pack";
+    out = { ...base, id: `${slug}-${Math.random().toString(36).slice(2, 6)}`, version: 1, title: XP.title || `${p.title} (edited)`, author: XP.author || "ECGainz user", made: today(),
+      basedOn: { id: p.id, title: p.title, author: p.author, version: p.version } };
+  }
+  const bytes = P.write(out, window.fflate), check = P.read(bytes, window.fflate, CORE);
+  if (!check.ok) { XP.msg = { ok: false, text: "Couldn't export: " + check.errors[0] }; return renderPacks(); }
+  await download(`${out.title} v${out.version}.ecgpack`.replace(/[\\/:*?"<>|]/g, ""), bytes, "application/octet-stream");
+  if (XP.mode === "version") {
+    // Your edits are now part of the new version, so this device moves to it and keeps no separate edits for this pack.
+    const n = edited(p).length;
+    await dbPut({ ...check.pack, imported: new Date().toISOString() }); PACKS[p.id] = { ...check.pack, imported: new Date().toISOString() };
+    for (const c of p.cases) delete S.overrides[uidOf(p.id, c.id)];
+    save(); rebuild(); W = null;
+    PKMSG = [{ ok: true, text: `Saved ${out.title} version ${out.version} with ${plural(n, "edited case")}. This device now uses that version.` }];
+  } else PKMSG = [{ ok: true, text: `Saved ${out.title} as a new pack based on ${p.title}. Share that file; your copy of ${p.title} is unchanged.` }];
+  XP = null; PKN++; renderPacks();
+}
+
 /* ---------- packs view: import, switch on/off, remove ---------- */
 let PKMSG = null, PKRM = null, PKN = 0; // last import message; pack id waiting for remove confirmation
 async function importFile(file) {
@@ -822,7 +965,8 @@ async function importPack(p, name) {
   // Update: history is kept by case id. A case whose critical findings changed comes back next workout (Q18).
   for (const id of plan.criticalChanged) { const cd = S.cards[uidOf(p.id, id)]; if (cd && cd.hist.length) cd.due = Math.min(cd.due ?? S.day, S.day); }
   save();
-  return { ok: true, text: `Updated ${p.title} from version ${plan.from} to ${p.version}: ${plan.added.length} new, ${plan.changed.length} changed, ${plan.retired.length} retired. Your history is kept.`, detail: plan };
+  const toReview = plan.changed.filter(id => S.overrides[uidOf(p.id, id)]).length;
+  return { ok: true, text: `Updated ${p.title} from version ${plan.from} to ${p.version}: ${plan.added.length} new, ${plan.changed.length} changed, ${plan.retired.length} retired. Your history is kept.${toReview ? ` ${plural(toReview, "case")} you edited changed in the pack: review ${toReview === 1 ? "it" : "them"} on the Keys tab.` : ""}`, detail: plan };
 }
 async function importFiles(files) {
   const out = [];
@@ -856,7 +1000,7 @@ async function restoreBackup(r) {
   BKPEND = null;
   const notes = [];
   for (const p of r.included) { const m = await importPack(p, p.title); if (m.ok) notes.push(m.text); }
-  S = Object.assign(fresh(), r.state); if (!S.off) S.off = {};
+  S = Object.assign(fresh(), r.state); if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {};
   syncDay(); save(); rebuild(); W = null; RV = null;
   const missing = r.packs.filter(x => !PACKS[x.id] || PACKS[x.id].version < x.version);
   BKMSG = { ok: true, text: `Restored ${plural(S.sessions.length, "workout")} from ${r.name}${r.made ? ` (saved ${r.made.slice(0, 10)})` : ""}.`, errors: [...notes, ...r.errors.map(e => "Not restored: " + e), ...missing.map(x => `Still needed: ${x.title} version ${x.version}. Import its pack file to see those cases again.`)] };
@@ -887,6 +1031,15 @@ function renderPacks() {
       <p class="small muted">Keys: ${approved(p)} approved, ${p.cases.length - approved(p)} draft${p.basedOn ? ` · based on ${esc(p.basedOn.title || p.basedOn.id)}${p.basedOn.author ? ` by ${esc(p.basedOn.author)}` : ""}` : ""}</p>
       ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
       <p class="small muted"><b>Licence:</b> ${esc(p.licence)}<br><b>Sources:</b> ${esc(p.attribution)}</p></details>
+      ${XP && XP.id === p.id ? `<div class="xp card"><h4 style="margin:0 0 6px">Export ${esc(p.title)}${edited(p).length ? ` with your ${plural(edited(p).length, "edited key")}` : ""}</h4>
+        <label class="opt"><input type="radio" name="xpm" value="version" ${XP.mode === "version" ? "checked" : ""}><span><b>New version of this pack (v${p.version + 1})</b><br><span class="small muted">For a pack you look after. Anyone who imports it gets it as an update. This device moves to it too.</span></span></label>
+        <label class="opt"><input type="radio" name="xpm" value="fork" ${XP.mode === "fork" ? "checked" : ""}><span><b>New pack based on this one</b><br><span class="small muted">For sharing your own take. It imports as a separate pack and never overwrites the original.</span></span></label>
+        ${XP.mode === "fork" ? `<label class="small">Title <input id="xpt" value="${esc(XP.title || `${p.title} (edited)`)}"></label>` : ""}
+        <label class="small">Your name, shown as who edited the keys <input id="xpa" value="${esc(XP.author || "")}"></label>
+        <div class="row" style="margin-top:10px"><button class="pri" id="xpgo">Export</button><button class="ghost" id="xpno">Cancel</button></div>
+        ${XP.msg ? `<p class="small s-miss">${esc(XP.msg.text)}</p>` : ""}</div>` : ""}
+      ${(() => { const e = edited(p).length, k = clashes(p).length; return e ? `<span class="small pked">${plural(e, "edited key")}${k ? `, <b class="s-miss">${k} to review</b>` : ""} <button class="ghost" data-keys="${esc(p.id)}">Open in Keys</button></span>` : ""; })()}
+      <button class="ghost" data-xp="${esc(p.id)}">Export…</button>
       ${PKRM === p.id ? `<span class="small">Remove this pack from this device? Your history with it is kept.</span><button class="pri" data-rmyes="${esc(p.id)}">Remove</button><button class="ghost" data-rmno="1">Keep</button>` : `<button class="ghost" data-rm="${esc(p.id)}">Remove</button>`}</div></li>`; }).join("")}</ul>` : ""}
    <div class="card mixc"><h3>Case mix</h3>
     <label class="opt"><input type="radio" name="mix" value="limited" ${S.mix !== "free" ? "checked" : ""}><span>At most one normal or borderline ECG per workout, one every 1 to 4 workouts</span></label>
@@ -904,6 +1057,13 @@ function renderPacks() {
   $("pkf").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) importFiles(fs); };
   const dr = $("pkdrop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); dr.classList.remove("over"); importFiles([...e.dataTransfer.files]); };
   V.querySelectorAll("input[data-on]").forEach(x => x.onchange = () => { if (x.checked) delete S.off[x.dataset.on]; else S.off[x.dataset.on] = true; x.closest(".pk").classList.toggle("off", !x.checked); save(); W = null; });
+  V.querySelectorAll("button[data-keys]").forEach(b => b.onclick = () => { KY.pack = b.dataset.keys; KY.only = true; KY.uid = null; KY.draft = null; show("keys"); });
+  V.querySelectorAll("button[data-xp]").forEach(b => b.onclick = () => { XP = { id: b.dataset.xp, mode: "version", author: S.name || "" }; renderPacks(); });
+  if ($("xpgo")) {
+    V.querySelectorAll("input[name=xpm]").forEach(x => x.onchange = () => { XP.mode = x.value; XP.author = $("xpa").value; renderPacks(); });
+    $("xpno").onclick = () => { XP = null; renderPacks(); };
+    $("xpgo").onclick = () => { XP.author = $("xpa").value.trim(); if ($("xpt")) XP.title = $("xpt").value.trim(); if (XP.author) { S.name = XP.author; save(); } exportPack(); };
+  }
   V.querySelectorAll("button[data-rm]").forEach(b => b.onclick = () => { PKRM = b.dataset.rm; PKMSG = null; renderPacks(); });
   V.querySelectorAll("button[data-rmno]").forEach(b => b.onclick = () => { PKRM = null; renderPacks(); });
   V.querySelectorAll("button[data-rmyes]").forEach(b => b.onclick = async () => { const p = PACKS[b.dataset.rmyes]; await dbDel(p.id); delete PACKS[p.id]; delete S.off[p.id]; save(); PKRM = null; rebuild(); W = null; PKMSG = [{ ok: true, text: `Removed ${p.title}. Your history with it is kept.` }]; renderPacks(); });
@@ -914,7 +1074,7 @@ function renderPacks() {
 function show(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
-  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); }
+  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); } if (v === "keys") renderKeys();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; } show(b.dataset.v); });
 
