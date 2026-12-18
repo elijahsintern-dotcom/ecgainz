@@ -396,6 +396,7 @@ function rebuild() {
     for (const c of p.cases) {
       const x = { ...c, uid: uidOf(p.id, c.id), pack: p };
       if (c.media.type === "image") { const u = URL.createObjectURL(new Blob([c.media.bytes], { type: c.media.mime })); URLS.push(u); x.img = u; }
+      if (typeof c.answerImage === "string") x.ansOld = true; // imported before v0.7 kept only the file name
       if (c.answerImage && c.answerImage.bytes) { const u = URL.createObjectURL(new Blob([c.answerImage.bytes], { type: c.answerImage.mime })); URLS.push(u); x.ansImg = u; }
       CASES.push(x);
     }
@@ -680,6 +681,7 @@ function renderFeedback(c) {
     ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
     ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
    </tbody></table></div></div>
+   ${c.ansOld ? `<div class="card ansc"><h3>${esc(src.label ? `Answer: ${src.label}` : "Source answer")}</h3><p class="small" style="margin:0">This pack has an answer page for this case, but it was imported with an older version of ECGainz that didn't keep it. On the Packs tab, remove ${esc(c.pack.title)} and import it again to see the answer pages. Your history is kept.</p></div>` : ""}
    ${c.ansImg ? `<div class="card ansc"><h3>${esc(src.label ? `Answer: ${src.label}` : "Source answer")}</h3><button class="ansimg" id="ansB" aria-label="Open the answer page full screen"><img src="${c.ansImg}" alt="${esc(src.label ? `Answer page, ${src.label}` : "Answer page")}"></button><p class="small muted" style="margin:8px 0 0">Click the page to open it full screen.</p></div>` : ""}
    ${sc.dec.length ? `<div class="card"><h3>Next steps</h3>${sc.dec.map(d => `<div class="dq"><h3>${esc(d.q)} <span class="tag ${d.weight === "critical" ? "tC" : d.weight === "high" ? "tI" : "tM"}">${WNAME[d.weight]}</span></h3>
      ${d.options.map((o, j) => `<div class="opt ${j === d.answer ? "right" : j === d.chosen ? "wrong" : ""}"><span>${j === d.answer ? "✓" : j === d.chosen ? "✗" : "·"}</span><span>${esc(o)}${j === d.chosen ? " <b>(your answer)</b>" : ""}${(d.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></div>`).join("")}
