@@ -17,7 +17,7 @@ Loading a **Pack** from a file into the app on one device. Every Pack, whatever 
 Saving a **Pack** to a file to share it: a new **Pack version** with the user's **Overrides** merged in, authored by that user. Never includes progress.
 
 **Backup**:
-A full copy of everything on one device (all **Packs**, **Overrides** and **Learner history**), for moving between the user's own devices. Not for sharing.
+A full copy of everything on one device (all **Packs**, **Overrides**, **Personal notes** and **Learner history**), for moving between the user's own devices. Not for sharing.
 
 **Authoring**:
 Making a **Pack** inside the app: create it, add **Image** cases from scans or PDFs, write **Answer keys**, then **Export**.
@@ -38,7 +38,7 @@ A new **Pack** made from another (e.g. someone's export of a Pack with their **O
 A **Case** dropped by a newer **Pack version**. It no longer appears in **Workouts**, but its **Learner history** is kept.
 
 **Override**:
-A user's own edit to a **Case's** **Answer key**, kept separately on top of the **Pack version**.
+A user's own edit to any part of a **Case** (title, stem, kind, **Media**, answer page, **Answer key**, next-step questions, teaching notes, source answer text), kept separately on top of the **Pack version**.
 _Avoid_: personal key, local edit
 
 **Reconcile**:
@@ -78,6 +78,10 @@ A planned trial with learners P01-P10, which has not started (as of 2026-12-18).
 **Workout**:
 A session of a few **Cases** chosen from whichever imported **Packs** the user has switched on.
 _Avoid_: rep, quiz
+
+**Personal note**:
+A user's private note on one **Case**, written after answering and shown each time the Case comes back. Part of a **Backup**; never part of an **Export**.
+_Avoid_: comment, annotation
 
 **Learner history**:
 One record of every attempt across all **Packs**, which drives spaced repetition and Review (broken down by **Pack** and by topic).

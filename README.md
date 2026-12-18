@@ -13,13 +13,21 @@ Pack files never go in this repo or on the Pages site (see `docs/adr/0001`). Kee
 - Format: a zip holding `pack.json` plus `signals/*.json` or `images/*`. `pack.js` reads, writes and checks it.
 - Building the PTB-XL starter pack from the v0.5 case data: `node tools/build-ptbxl-pack.js <old data.js> <output.ecgpack>`.
 
-## Your own answer keys
+## Editing cases
 
-On the **Keys** tab you can change any case's key (tiers, accepted answers, next-step answer, notes). Edits sit on top of the pack: a pack update never overwrites them, and if the pack changes a key you edited, the case is flagged for you to review. **Export…** on the Packs tab saves a pack with your edits, either as its next version or as a new pack based on it.
+On the **Cases** tab you can change any part of a case: title, stem, kind, findings (tiers and accepted answers), next-step questions (add, remove, reword), teaching notes, the source's answer text, and, for scan cases, the ECG picture and answer page (cropped from a picture or PDF). Edits sit on top of the pack: a pack update never overwrites them, and if the pack changes a case you edited, it is flagged for you to review. **Export…** on the Packs tab saves a pack with your edits, either as its next version or as a new pack based on it.
 
 ## Making your own pack
 
 On the Packs tab, **Make a pack** starts a pack of your own. Open scans, photos or a PDF, drag a box round each ECG (and, if you like, round the answer page), type the key findings and an optional next-step question, and save the case. Your pack lives in that browser until you press **Save pack file**, which writes a `.ecgpack` you can keep or share. Changing a case after saving moves the pack on to its next version, so anyone with the old file gets it as an update. PDFs are opened with pdf.js, in the browser; nothing is uploaded.
+
+## Personal notes
+
+After answering a case you can write your own notes on it. They come back each time you see that case and in Review, go into your backups, and never go into a pack you export.
+
+## Clearing data
+
+At the bottom of the Packs tab you can clear your progress only, your packs only (history and edits stay for when you import them again), or everything. Each asks first and offers a backup.
 
 ## Backups
 

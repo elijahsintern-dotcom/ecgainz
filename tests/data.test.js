@@ -179,6 +179,15 @@ test("backup: history and packs round-trip; without packs only the list of packs
   assert.deepEqual(noP.packs.map(x => [x.id, x.version]), [["test-pack", 1]]);
 });
 
+test("backup: replaced pictures and personal notes round-trip", () => {
+  const pic = { key: "test-pack/ta1|ecg", mime: "image/jpeg", bytes: new Uint8Array([255, 216, 255, 1, 2, 3]) };
+  const state = { cards: {}, sessions: [], pnotes: { "test-pack/ta1": "Watch the axis." }, overrides: {} };
+  const r = BK.read(BK.make(state, {}, false, fflate, P, "test", [pic]), fflate, P, FINDINGS);
+  assert.ok(r.ok);
+  assert.equal(r.state.pnotes["test-pack/ta1"], "Watch the axis.");
+  assert.equal(r.media.length, 1); assert.equal(r.media[0].key, pic.key); assert.deepEqual([...r.media[0].bytes], [...pic.bytes]);
+});
+
 test("backup: other files are refused with a reason", () => {
   assert.match(BK.read(Buffer.from("junk"), fflate, P, FINDINGS).errors[0], /couldn't be opened/);
   assert.match(BK.read(makePack(), fflate, P, FINDINGS).errors[0], /no backup.json/);
