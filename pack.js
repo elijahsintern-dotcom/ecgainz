@@ -2,7 +2,8 @@
 // A pack file is a zip archive holding pack.json plus one file per case's ECG media:
 //   pack.json            the manifest: pack details, any pack findings, and the cases
 //   signals/<id>.json    a signal case's waveform: { fs, seg: { I, II, ... V6 }, strip }
-//   images/<file>        an image case's scan or photo (jpg, png or webp)
+//   images/<file>        an image case's scan or photo (jpg, png or webp), and any case's answerImage
+//                        (optional: a picture of the source's answer, e.g. a book's answer page)
 // See CONTEXT.md for the words used here, and docs/adr/0001 and 0003 for why packs work this way.
 // Runs in the browser (window.ECGPack) and in Node (require), with fflate doing the zip work.
 (function (root) {
@@ -53,6 +54,10 @@
         if (md.type === "signal" && !/^signals\/[^/]+\.json$/.test(md.file)) E(`${w}: signal file must be signals/<name>.json.`);
         if (md.type === "image" && !(/^images\/[^/]+$/.test(md.file) && IMAGE_TYPES[ext(md.file)])) E(`${w}: image file must be images/<name>.jpg, .png or .webp.`);
         if (files && !files.has(md.file)) E(`${w}: ${md.file} is missing from the pack file.`);
+      }
+      if (c.answerImage != null) {
+        if (typeof c.answerImage !== "string" || !(/^images\/[^/]+$/.test(c.answerImage) && IMAGE_TYPES[ext(c.answerImage)])) E(`${w}: answerImage must be images/<name>.jpg, .png or .webp.`);
+        else if (files && !files.has(c.answerImage)) E(`${w}: ${c.answerImage} is missing from the pack file.`);
       }
       if (!Array.isArray(c.key) || !c.key.length) E(`${w}: empty answer key.`);
       else {
@@ -106,7 +111,7 @@
   const enc = s => new TextEncoder().encode(s), dec = b => new TextDecoder().decode(b);
 
   // Reads a pack file. Returns { ok: true, pack } with every case's media loaded
-  // (signal: { fs, seg, strip }; image: { bytes, mime }), or { ok: false, errors }.
+  // (signal: { fs, seg, strip }; image: { bytes, mime }; an answerImage also becomes { bytes, mime }), or { ok: false, errors }.
   function read(bytes, fflate, coreFindings) {
     let files;
     try { files = fflate.unzipSync(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); }
@@ -123,7 +128,9 @@
         const se = validateSignal(s, `case ${c.id}`); if (se.length) { errs.push(...se); continue; }
         media = { type: "signal", fs: s.fs, seg: s.seg, strip: s.strip };
       } else media = { type: "image", bytes: files[c.media.file], mime: IMAGE_TYPES[ext(c.media.file)] };
-      cases.push({ ...c, media });
+      const x = { ...c, media };
+      if (c.answerImage) x.answerImage = { bytes: files[c.answerImage], mime: IMAGE_TYPES[ext(c.answerImage)] };
+      cases.push(x);
     }
     if (errs.length) return { ok: false, errors: errs };
     return { ok: true, pack: { ...m, cases } };
@@ -131,7 +138,12 @@
 
   // Writes a pack file. pack is a manifest whose cases carry their media loaded, as read() returns.
   function write(pack, fflate) {
-    const files = {}, cases = pack.cases.map(c => {
+    const files = {}, cases = pack.cases.map(c0 => {
+      let c = c0;
+      if (c.answerImage) {
+        const ae = Object.keys(IMAGE_TYPES).find(k => IMAGE_TYPES[k] === c.answerImage.mime) || "jpg", af = `images/${c.id}-answer.${ae}`;
+        files[af] = [c.answerImage.bytes, { level: 0 }]; c = { ...c, answerImage: af };
+      }
       const md = c.media;
       if (md.type === "signal") {
         const file = `signals/${c.id}.json`;

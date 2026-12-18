@@ -181,6 +181,11 @@ td.st{white-space:nowrap;font-weight:500}
 .full .ecg{border:0;border-radius:0;overflow:visible}
 .full .ecg svg{width:100%}
 .ecgimg{display:block;width:100%;height:auto;background:#fff}
+.ansimg{display:block;width:100%;max-width:760px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;cursor:zoom-in}
+.ansimg:hover{background:#fff;border-color:var(--line2)}
+.ansimg img{display:block;width:100%;height:auto}
+.rv-ans{border:1px solid var(--line);border-radius:8px;max-width:900px}
+.full .ecg img.ecgimg{width:100%}
 
 /* review */
 .grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
@@ -259,8 +264,8 @@ td.st{white-space:nowrap;font-weight:500}
 .drop.over{border-color:var(--red);background:var(--field)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .drop:focus-within{outline:3px solid var(--blue);outline-offset:2px}
-.pkhead{display:flex;justify-content:flex-end;margin:22px 0 6px;padding-right:22px;font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--mute)}
-.pkhead span,.pkn span{width:64px;text-align:right}
+.pkhead{display:flex;justify-content:flex-end;margin:22px 0 6px;padding-right:22px;line-height:1;font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--mute)}
+.pkhead span,.pkn span{width:72px;text-align:center}
 .pklist{list-style:none;margin:0;padding:0;background:var(--card);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 :root[data-theme=dark] .pklist{border:1px solid var(--line)}
 .pk{padding:16px 22px;border-top:1px solid var(--line)}
@@ -391,6 +396,7 @@ function rebuild() {
     for (const c of p.cases) {
       const x = { ...c, uid: uidOf(p.id, c.id), pack: p };
       if (c.media.type === "image") { const u = URL.createObjectURL(new Blob([c.media.bytes], { type: c.media.mime })); URLS.push(u); x.img = u; }
+      if (c.answerImage && c.answerImage.bytes) { const u = URL.createObjectURL(new Blob([c.answerImage.bytes], { type: c.answerImage.mime })); URLS.push(u); x.ansImg = u; }
       CASES.push(x);
     }
   }
@@ -572,10 +578,11 @@ function rstrip() {
     out += `<path d="${beat(x)}" stroke="${done ? col[done.verdict] : k === W.i ? "var(--ink)" : "var(--line)"}" ${k > W.i ? 'stroke-dasharray="2 4"' : ""}/>`; }
   return `<svg class="rstrip" viewBox="0 0 ${w} 30" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Case ${W.i + 1} of ${n}">${out}</svg>`;
 }
-function openFull(c) {
+function openFull(c, img) {
   const o = document.createElement("div"); o.className = "full"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "ECG full screen");
   o.innerHTML = `<div class="fbar"><span class="small">Turn your phone sideways. Pinch or use + and − to zoom.</span><span class="sp"></span><button id="fzo" aria-label="Zoom out">−</button><button id="fzi" aria-label="Zoom in">+</button><button class="pri" id="fx">Close</button></div><div class="fwrap"><div class="ecg" id="fecg"></div></div>`;
-  document.body.appendChild(o); document.body.style.overflow = "hidden"; drawEcg(c, $("fecg"));
+  document.body.appendChild(o); document.body.style.overflow = "hidden";
+  if (img) { $("fecg").innerHTML = `<img class="ecgimg" src="${img}" alt="Answer page">`; o.setAttribute("aria-label", "Answer page full screen"); o.querySelector(".fbar .small").textContent = "Use + and − to zoom."; } else drawEcg(c, $("fecg"));
   let z = 1; const set = () => { $("fecg").style.width = `max(${z * 100}vw, ${z * 900}px)`; }; set();
   $("fzi").onclick = () => { z = Math.min(3, z + .5); set(); }; $("fzo").onclick = () => { z = Math.max(1, z - .5); set(); };
   const close = () => { o.remove(); document.body.style.overflow = ""; removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
@@ -673,6 +680,7 @@ function renderFeedback(c) {
     ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
     ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
    </tbody></table></div></div>
+   ${c.ansImg ? `<div class="card ansc"><h3>${esc(src.label ? `Answer: ${src.label}` : "Source answer")}</h3><button class="ansimg" id="ansB" aria-label="Open the answer page full screen"><img src="${c.ansImg}" alt="${esc(src.label ? `Answer page, ${src.label}` : "Answer page")}"></button><p class="small muted" style="margin:8px 0 0">Click the page to open it full screen.</p></div>` : ""}
    ${sc.dec.length ? `<div class="card"><h3>Next steps</h3>${sc.dec.map(d => `<div class="dq"><h3>${esc(d.q)} <span class="tag ${d.weight === "critical" ? "tC" : d.weight === "high" ? "tI" : "tM"}">${WNAME[d.weight]}</span></h3>
      ${d.options.map((o, j) => `<div class="opt ${j === d.answer ? "right" : j === d.chosen ? "wrong" : ""}"><span>${j === d.answer ? "✓" : j === d.chosen ? "✗" : "·"}</span><span>${esc(o)}${j === d.chosen ? " <b>(your answer)</b>" : ""}${(d.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></div>`).join("")}
      <p class="small" style="margin:6px 0 0">${esc(d.explain)}</p></div>`).join("")}</div>` : ""}
@@ -683,6 +691,7 @@ function renderFeedback(c) {
    <div class="row end"><button class="pri" id="nx">${nd ? "Finish and review session" : "Next case"}</button></div>
   </div>`;
   $("nx").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
+  if ($("ansB")) $("ansB").onclick = () => openFull(c, c.ansImg);
 }
 function renderSummary() {
   if (W.si == null) logSession();
@@ -775,7 +784,7 @@ function renderSession(i, V = $("v-review"), done = false) {
        ${sc.overs.map(o => `<li>Over-call: <b>${esc(stmt(o.id))}</b></li>`).join("")}
        ${wrong.map(d => `<li>${esc(d.q)} <b>${esc(d.options[d.answer])}</b>${d.chosen != null ? ` <span class="muted">(you chose: ${esc(d.options[d.chosen])})</span>` : ""}</li>`).join("")}
        ${!ms.length && !wrong.length && !sc.overs.length ? `<li class="muted">Nothing missed.</li>` : ""}
-       <li class="muted">You entered: ${esc(x.entered.map(stmt).join(", ") || "nothing")}</li></ul>` : ""}</details></li>`; }).join("")}</ol>`;
+       <li class="muted">You entered: ${esc(x.entered.map(stmt).join(", ") || "nothing")}</li></ul>` : ""}${c.ansImg ? `<p class="small" style="margin:10px 0 4px"><b>Answer page</b></p><img class="ecgimg rv-ans" src="${c.ansImg}" alt="Answer page" loading="lazy">` : ""}</details></li>`; }).join("")}</ol>`;
   if (done) {
     V.insertAdjacentHTML("beforeend", `<div class="row end"><button class="pri" id="again">Next workout</button><button id="tog">See all workouts</button></div>`);
     $("again").onclick = () => { W = null; renderWorkout(); scrollTo({ top: 0 }); };

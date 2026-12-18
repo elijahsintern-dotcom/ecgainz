@@ -48,6 +48,24 @@ test("pack: an image case keeps its picture", () => {
   assert.deepEqual(Buffer.from(r.pack.cases[0].media.bytes), png);
 });
 
+test("pack: a case's answer image (e.g. a book's answer page) is kept, and must be in the pack", () => {
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a1b30000000049454e44ae426082", "hex");
+  const b = makePack({ cases: cs => cs.map((c, i) => i ? c : { ...c, answerImage: { bytes: png, mime: "image/png" } }) });
+  const files = unzip(b);
+  assert.ok(files["images/ta1-answer.png"], "answer image written into the pack");
+  const r = read(b);
+  assert.ok(r.ok, (r.errors || []).join("; "));
+  assert.equal(r.pack.cases[0].answerImage.mime, "image/png");
+  assert.deepEqual(Buffer.from(r.pack.cases[0].answerImage.bytes), png);
+  assert.equal(r.pack.cases[1].answerImage, undefined);
+  const again = read(Buffer.from(P.write(r.pack, fflate)));
+  assert.ok(again.ok); assert.deepEqual(Buffer.from(again.pack.cases[0].answerImage.bytes), png);
+  const missing = read(rezip(files, j => { j.cases[0].answerImage = "images/nope.png"; }));
+  assert.ok(!missing.ok && missing.errors.some(e => /images\/nope.png is missing/.test(e)));
+  const badPath = read(rezip(files, j => { j.cases[0].answerImage = "answers/x.gif"; }));
+  assert.ok(!badPath.ok && badPath.errors.some(e => /answerImage must be/.test(e)));
+});
+
 test("pack: files that aren't packs are refused with a reason", () => {
   assert.match(read(Buffer.from("hello")).errors[0], /couldn't be opened/);
   assert.match(read(fflate.zipSync({ "x.txt": new Uint8Array([1]) })).errors[0], /no pack.json/);
