@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ECGainz</title>
-<meta name="claude:search" content="ECGainz is a proof-of-concept ECG training app. Learners do workouts of blinded 12-lead ECG cases, including normal and borderline ECGs: type findings (with suggestions), answer next-step questions, and get instant tiered feedback where critical misses and critical over-calls fail the case. A review tab tracks accuracy by topic; a mock editor shows cardiologist review of answer keys.">
+<meta name="claude:search" content="ECGainz is a proof-of-concept ECG training app. Learners do workouts of blinded 12-lead ECG cases, including normal and borderline ECGs: type findings (with suggestions), answer next-step questions, and get instant tiered feedback where critical misses and critical over-calls fail the case. Cases come from packs the user imports; a review tab tracks accuracy by topic and by pack.">
 <style>
 /* ECGainz v0.4 · light theme only. ECG on standard pink paper with a black trace. */
 :root{color-scheme:light;--bg:#f6f5f1;--card:#ffffff;--ink:#17181a;--mute:#5f5f63;--line:#e2dfd6;--red:#c8102e;--ok:#1d7a45;--part:#a86b00;--paper:#fff0ee;--g1:#f5c4bf;--g5:#e48a83;--trace:#000000;--blue:#1f5fbf}
@@ -252,17 +252,8 @@ th{font-weight:600}
 
 .who{display:flex;align-items:center;gap:8px}
 #whoami{font-weight:700;font-stretch:125%;font-size:15px;padding:6px 10px;border-radius:6px;background:var(--bg)}
-#whoami:empty,body.out #so,body.out #snd{display:none}
-body.out nav.tabs{visibility:hidden}
-.signin{max-width:440px;margin:24px auto 0}
-.siform{display:grid;gap:8px;padding:28px}
-.siform label{font-weight:600;font-size:15px}
-.siform input{min-height:50px;border:1px solid var(--line);border-radius:6px;padding:0 14px;font-size:18px;background:#fff;letter-spacing:.06em}
-.siform input:focus{border-color:var(--ink);outline:0}
-.siform .pri{margin-top:6px;min-height:52px}
 .flag{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
 .flag textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:6px;padding:12px;background:#fff;font:inherit}
-.roleE .edonly,.roleE button[data-del]{display:none!important}
 .who{margin-left:auto}
 @media(max-width:600px){.who #snd{display:none}.who{order:2}.who button{min-height:38px;padding:0 10px;font-size:14px}.brand{order:1}nav.tabs{order:3}}
 
@@ -335,6 +326,14 @@ body.out nav.tabs{visibility:hidden}
 .full .ecg{border:0;border-radius:0;overflow:visible}
 .full .ecg svg{width:100%}
 @media(max-width:600px){.sticker.big svg{width:60px;height:60px}.hrow .tally .sticker svg{width:28px;height:28px}}
+/* ---------- v0.6 packs ---------- */
+.pklist{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}
+.pkon{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;cursor:pointer}
+.pkon input{width:20px;height:20px}
+.ecgimg{display:block;width:100%;height:auto;background:#fff}
+.start.empty .count{font-size:40px}
+#rvpacks .bar{grid-template-columns:minmax(0,190px) minmax(0,1fr) 96px}
+#rvpacks .bar .v{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -342,41 +341,27 @@ body.out nav.tabs{visibility:hidden}
  <div class="wrap">
   <div class="brand">
    <svg viewBox="0 0 64 36" aria-hidden="true"><rect x="2" y="6" width="7" height="24" rx="2" fill="#d11f3a"/><rect x="10" y="10" width="5" height="16" rx="2" fill="#15181b"/><rect x="55" y="6" width="7" height="24" rx="2" fill="#d11f3a"/><rect x="49" y="10" width="5" height="16" rx="2" fill="#15181b"/><path d="M15 19h10l3-3 3 3h2l2-13 3 23 2-10h10" fill="none" stroke="#15181b" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
-   <div><h1>ECG<span>ainz</span></h1><p>Pilot v0.5</p></div>
+   <div><h1>ECG<span>ainz</span></h1><p>v0.6</p></div>
   </div>
   <nav class="tabs" aria-label="Sections">
    <button data-v="workout" aria-current="true">Workout</button>
    <button data-v="review">Review</button>
-   <button data-v="editor">Editor</button>
-   <button data-v="results">Results</button>
+   <button data-v="packs">Packs</button>
    <button data-v="about">How it works</button>
   </nav>
-  <div class="who"><span id="whoami"></span><button class="snd" id="snd" aria-pressed="false" title="Sound cues">Sound off</button><button class="ghost" id="so">Sign out</button></div>
+  <div class="who"><button class="snd" id="snd" aria-pressed="false" title="Sound cues">Sound off</button></div>
  </div>
 </header>
 <div id="flash" aria-hidden="true"></div>
 
 <main class="wrap">
-<section class="view" id="v-signin" hidden>
- <div class="signin">
-  <h2 class="h2">Sign in</h2>
-  <p class="lead">Use the code and PIN you were given for the pilot.</p>
-  <form id="sif" class="card siform" autocomplete="off">
-   <label for="sic">Your code</label><input id="sic" placeholder="e.g. P03" autocapitalize="characters" spellcheck="false">
-   <label for="sip">PIN</label><input id="sip" inputmode="numeric" maxlength="4" type="password" placeholder="4 digits">
-   <p class="msg" id="sim" role="status"></p>
-   <button class="pri">Sign in</button>
-  </form>
- </div>
-</section>
-<section class="view" id="v-workout" aria-live="polite"></section>
+<section class="view" id="v-workout" aria-live="polite"><p class="lead">Loading…</p></section>
 <section class="view" id="v-review" hidden></section>
-<section class="view" id="v-editor" hidden></section>
-<section class="view" id="v-results" hidden></section>
+<section class="view" id="v-packs" hidden></section>
 
 <section class="view" id="v-about" hidden>
  <h2 class="h2">How it works</h2>
- <p class="lead">Each workout is a set of ECG cases. For each case you read the ECG, enter your findings, answer a next-step question, then see the answer and your score. At the end you get a review of the session. At most one ECG per workout is normal or borderline, and one turns up every 1 to 4 workouts (provisional rule).</p>
+ <p class="lead">Each workout is a set of ECG cases. For each case you read the ECG, enter your findings, answer a next-step question, then see the answer and your score. At the end you get a review of the session. Cases come from the packs you import on the Packs tab. By default, at most one ECG per workout is normal or borderline, and one turns up every 1 to 4 workouts; you can change this on the Packs tab.</p>
  <div class="grid2">
   <div class="card">
    <h3 style="margin:0 0 8px;font-size:22px">Findings</h3>
@@ -403,60 +388,96 @@ body.out nav.tabs{visibility:hidden}
    <p class="small muted">Typed entries tolerate abbreviations (PVC, LBBB, CHB), UK/US spelling, word order and small typos in longer words. Short abbreviations and paired words (left/right, inferior/anterior, Mobitz I/II, hyper/hypo) must be exact, so a typo can't become a different diagnosis.</p>
    <h3 style="margin:16px 0 8px;font-size:22px">What comes back</h3>
    <p>Critical miss: back next workout. Partial: back tomorrow. Clean case: back after 1, 3, 7, 21, then 60 days. New cases are weighted towards your weakest topics.</p>
-   <h3 style="margin:16px 0 8px;font-size:22px">Content</h3>
-   <p class="small">ECGs: PTB-XL v1.0.3 (Wagner et al., <i>Sci Data</i> 2020;7:154), CC BY 4.0, from PhysioNet's open-data mirror. Machine measurements: PTB-XL+ (Strodthoff et al., <i>Sci Data</i> 2023;10:279), CC BY 4.0. Clinical stems are teaching scenarios written for this demo. Findings list adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. All answer keys are drafts pending cardiologist review. Progress is stored only in this browser.</p>
+   <h3 style="margin:16px 0 8px;font-size:22px">Packs</h3>
+   <p class="small">A pack is a file (<code>.ecgpack</code>) holding a set of cases from one source, with its answer keys, licence and attribution. You import packs from files; the app itself comes with none, and nothing you import leaves this browser. Each pack's sources and licence are listed on the Packs tab. Every pack uses the same findings list, adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. Each case shows whether its answer key is a draft or has been approved, and by whom. Your progress is stored only in this browser.</p>
   </div>
  </div>
 </section>
 </main>
 
+<script src="fflate.min.js"></script>
 <script src="matcher.js"></script>
-<script src="data.js"></script>
+<script src="findings.js"></script>
+<script src="pack.js"></script>
 <script>
 {
-const D = window.ECGAINZ, M = window.ECGMatcher;
-const IDX = M.build(D.findings);
-const FBY = new Map(D.findings.map(f => [f.id, f]));
-const CBY = new Map(D.cases.map(c => [c.ptb, c]));
+/* ECGainz v0.6: one app, content from packs the user imports (CONTEXT.md, docs/adr/). */
+const M = window.ECGMatcher, P = window.ECGPack, CORE = window.ECGAINZ_FINDINGS;
 const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
 const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
 const INTERVALS = [0, 1, 3, 7, 21, 60], PER_WORKOUT = 5;
-/* Case mix (provisional, to agree with supervisor): at most NB_MAX normal/borderline ECG per workout,
-   and one appears every NB_GAP[0]-NB_GAP[1] workouts (gap drawn at random after each one). */
+/* Case mix: a user setting. "limited" = at most NB_MAX normal/borderline ECG per workout, one every NB_GAP[0]-NB_GAP[1] workouts. */
 const NB_MAX = 1, NB_GAP = [1, 4];
 const isNB = c => c.kind === "normal" || c.kind === "borderline";
 const TIERNAME = { C: "Critical", I: "Important", M: "Minor" };
 const WNAME = { critical: "Critical", high: "High", moderate: "Moderate" };
-const KEY0 = "ecgainz.pilot.", APPV = "0.5";
+const KEY = "ecgainz.v1", APPV = "0.6";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const stmt = id => FBY.get(id)?.statement || id;
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + "s")}`;
 
-const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, edits: {}, sound: false, wk: 0, nbNext: 1, sessions: [], flags: {} });
+/* ---------- packs: stored in IndexedDB on this device only ---------- */
+let PACKS = {};            // pack id -> pack (cases carry their media)
+let CASES = [], CBY = new Map(), FBY = new Map(), IDX = null, TOPICS = [];
+const URLS = [];           // object URLs for image cases
+const uidOf = (packId, caseId) => packId + "/" + caseId;
+const stmt = id => FBY.get(id)?.statement || id;
+function dbOpen() {
+  return new Promise((res, rej) => { const r = indexedDB.open("ecgainz", 1); r.onupgradeneeded = () => r.result.createObjectStore("packs", { keyPath: "id" }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function dbDo(mode, fn) {
+  const db = await dbOpen();
+  return new Promise((res, rej) => { const tx = db.transaction("packs", mode), st = tx.objectStore("packs"); const r = fn(st); tx.oncomplete = () => { db.close(); res(r && r.result); }; tx.onerror = () => { db.close(); rej(tx.error); }; });
+}
+const dbAll = () => dbDo("readonly", st => st.getAll());
+const dbPut = pack => dbDo("readwrite", st => st.put(pack));
+const dbDel = id => dbDo("readwrite", st => st.delete(id));
+function rebuild() {
+  URLS.splice(0).forEach(u => URL.revokeObjectURL(u));
+  CASES = []; FBY = new Map(CORE.map(f => [f.id, f]));
+  for (const p of Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title))) {
+    for (const f of p.findings || []) FBY.set(f.id, f);
+    for (const c of p.cases) {
+      const x = { ...c, uid: uidOf(p.id, c.id), pack: p };
+      if (c.media.type === "image") { const u = URL.createObjectURL(new Blob([c.media.bytes], { type: c.media.mime })); URLS.push(u); x.img = u; }
+      CASES.push(x);
+    }
+  }
+  CBY = new Map(CASES.map(c => [c.uid, c]));
+  IDX = M.build([...FBY.values()]);
+  const extra = [...new Set(CASES.map(caseTopic))].filter(t => !TOPIC_ORDER.includes(t)).sort();
+  TOPICS = [...TOPIC_ORDER, ...extra].filter(t => CASES.some(c => caseTopic(c) === t || (!c.topic && c.key.some(k => k.tier !== "M" && FBY.get(k.id)?.topic === t))));
+}
+const inUse = () => CASES.filter(c => !S.off[c.pack.id]);
+
+/* ---------- learner state: one history across all packs ---------- */
+const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, sound: false, wk: 0, nbNext: 1, sessions: [], off: {}, mix: "limited" });
 let S = fresh();
 const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 function syncDay() { if (!S.start) S.start = midnight(Date.now()); S.day = Math.max(S.day || 0, Math.round((midnight(Date.now()) - S.start) / 864e5) + (S.dayOff || 0)); }
-function loadState(code) {
-  S = fresh(); try { const x = JSON.parse(localStorage.getItem(KEY0 + code)); if (x) S = Object.assign(S, x); } catch (e) {}
-  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.flags) S.flags = {};
+function loadState() {
+  S = fresh(); try { const x = JSON.parse(localStorage.getItem(KEY)); if (x) S = Object.assign(S, x); } catch (e) {}
+  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.off) S.off = {};
   syncDay(); save();
 }
-const save = () => { if (!USER) return; try { localStorage.setItem(KEY0 + USER.code, JSON.stringify(S)); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
-function eff(ptb) {
-  const c = CBY.get(ptb), e = S.edits[ptb];
-  return e ? { ...c, key: e.key, decisions: e.decisions, status: e.status, version: e.version } : { ...c, version: 1 };
+const eff = uid => CBY.get(uid) || null;
+function caseTopic(c) { return c.topic || FBY.get(c.key[0].id)?.topic || "Other"; }
+function statusText(st) {
+  if (!st) return "Unknown";
+  if (st.state === "approved") return `Approved by ${st.approvedBy}, ${st.approvedAt}`;
+  return `Draft by ${st.draftedBy}${st.note ? ` – ${st.note.charAt(0).toLowerCase() + st.note.slice(1)}` : ""}`;
 }
-function caseTopic(c) { return c.topic || FBY.get(c.key[0].id).topic; }
-const TOPICS = TOPIC_ORDER.filter(t => D.cases.some(c => caseTopic(c) === t || (!c.topic && c.key.some(k => k.tier !== "M" && FBY.get(k.id).topic === t))));
 
 /* ---------- ECG drawing ---------- */
 const LAY = [["I", "AVR", "V1", "V4"], ["II", "AVL", "V2", "V5"], ["III", "AVF", "V3", "V6"]];
 function path(arr, fs, x0, base) { let p = ""; const dx = 25 / fs; for (let i = 0; i < arr.length; i++) p += (i ? "L" : "M") + (x0 + i * dx).toFixed(2) + " " + (base - arr[i] / 100).toFixed(2); return p; }
 function drawEcg(c, el) {
-  const W = 256, H = 172, OX = 6, cal = b => `M0.5 ${b} H1.5 V${b - 10} H6.5 V${b} H7`; let g = "", t = "";
-  LAY.forEach((row, ri) => { const base = 34 + ri * 40; g += `<path d="${cal(base)}"/>`; row.forEach((ld, ci) => { const x0 = OX + ci * 62.5; g += `<path d="${path(c.seg[ld], c.fs, x0, base)}"/>`; t += `<text x="${x0 + 1.5}" y="${base - 11}">${ld.replace("AV", "aV")}</text>`; if (ci) g += `<path d="M${x0} ${base - 3} V${base + 3}" stroke-width=".35"/>`; }); });
-  g += `<path d="${cal(154)}"/><path d="${path(c.strip, c.fs, OX, 154)}"/>`; t += `<text x="${OX + 1.5}" y="143">II</text>`;
+  if (c.media.type === "image") { el.innerHTML = `<img class="ecgimg" src="${c.img}" alt="12-lead ECG">`; return; }
+  const m = c.media, W = 256, H = 172, OX = 6, cal = b => `M0.5 ${b} H1.5 V${b - 10} H6.5 V${b} H7`; let g = "", t = "";
+  LAY.forEach((row, ri) => { const base = 34 + ri * 40; g += `<path d="${cal(base)}"/>`; row.forEach((ld, ci) => { const x0 = OX + ci * 62.5; g += `<path d="${path(m.seg[ld], m.fs, x0, base)}"/>`; t += `<text x="${x0 + 1.5}" y="${base - 11}">${ld.replace("AV", "aV")}</text>`; if (ci) g += `<path d="M${x0} ${base - 3} V${base + 3}" stroke-width=".35"/>`; }); });
+  g += `<path d="${cal(154)}"/><path d="${path(m.strip, m.fs, OX, 154)}"/>`; t += `<text x="${OX + 1.5}" y="143">II</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="12-lead ECG"><defs><pattern id="sm" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0V1H0" fill="none" stroke="var(--g1)" stroke-width=".1"/></pattern><pattern id="lg" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#sm)"/><path d="M5 0V5H0" fill="none" stroke="var(--g5)" stroke-width=".22"/></pattern></defs><rect width="${W}" height="${H}" fill="var(--paper)"/><rect width="${W}" height="${H}" fill="url(#lg)"/><g fill="none" stroke="var(--trace)" stroke-width=".28" stroke-linejoin="round">${g}</g><g fill="var(--trace)" font-size="3.6" font-family="Barlow,sans-serif">${t}</g></svg>`;
 }
 
@@ -470,9 +491,9 @@ function cue(v) {
 function setSound() { const b = $("snd"); b.textContent = S.sound ? "Sound on" : "Sound off"; b.setAttribute("aria-pressed", String(S.sound)); }
 $("snd").onclick = () => { S.sound = !S.sound; save(); setSound(); if (S.sound) tone([[880, .1]]); };
 
-/* ---------- scoring ---------- */
+/* ---------- scoring: the same rules for every pack ---------- */
 function scoreCase(c, entered, answers) {
-  const nb = c.kind === "normal" || c.kind === "borderline";
+  const nb = isNB(c);
   const items = c.key.map(it => {
     const full = entered.find(e => it.accept.includes(e)), half = !full && entered.find(e => it.partial.includes(e));
     const pts = PTS[it.tier], max = it.tier === "M" ? 0 : pts;
@@ -482,7 +503,7 @@ function scoreCase(c, entered, answers) {
   const used = new Set(items.map(i => i.by).filter(Boolean));
   const keyIds = new Set(c.key.flatMap(i => [...i.accept, ...i.partial]));
   const extras = entered.filter(e => !used.has(e)).map(e => {
-    const f = FBY.get(e), ok = c.extras_ok.includes(e) || keyIds.has(e);
+    const f = FBY.get(e) || { tier: "M" }, ok = c.extras_ok.includes(e) || keyIds.has(e);
     const over = ok ? null : f.tier === "C" ? (nb ? "fail" : "C") : (f.tier === "I" && nb ? "I" : null);
     return { id: e, over, ok, pen: over === "C" ? OVERCALL.C : over === "I" ? OVERCALL.I : 0 };
   });
@@ -498,13 +519,13 @@ function scoreCase(c, entered, answers) {
   const verdict = fails.length ? "fail" : (pct >= .8 && !overs.length) ? "pass" : "part";
   const topics = {};
   const addT = (t, g, m) => { topics[t] = topics[t] || [0, 0]; topics[t][0] += g; topics[t][1] += m; };
-  items.filter(i => i.tier !== "M").forEach(i => addT(c.topic || FBY.get(i.id).topic, i.got, i.max));
+  items.filter(i => i.tier !== "M").forEach(i => addT(c.topic || FBY.get(i.id)?.topic || "Other", i.got, i.max));
   dec.forEach(d => addT(caseTopic(c), d.got, d.max));
   return { items, extras, dec, pct, earned, max, overs, fails, verdict, topics };
 }
 
 /* ---------- spaced repetition ---------- */
-function card(ptb) { return S.cards[ptb] || (S.cards[ptb] = { box: 0, due: null, hist: [] }); }
+function card(uid) { return S.cards[uid] || (S.cards[uid] = { box: 0, due: null, hist: [] }); }
 function topicMastery() {
   const T = {}; for (const t of TOPICS) T[t] = [0, 0, 0];
   for (const cd of Object.values(S.cards)) for (const h of cd.hist.slice(-3)) for (const [t, [g, m]] of Object.entries(h.topics || {})) { if (!T[t]) T[t] = [0, 0, 0]; T[t][0] += g; T[t][1] += m; T[t][2]++; }
@@ -512,23 +533,27 @@ function topicMastery() {
 }
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
 function planWorkout(n = PER_WORKOUT) {
-  const T = topicMastery(), pct = t => T[t] && T[t][1] ? T[t][0] / T[t][1] : 0.5, r = rng(S.day * 7919 + 17 + Object.keys(S.cards).length + S.wk * 31);
-  const pick = (pool, k) => {
+  const pool = inUse(), T = topicMastery(), pct = t => T[t] && T[t][1] ? T[t][0] / T[t][1] : 0.5, r = rng(S.day * 7919 + 17 + Object.keys(S.cards).length + S.wk * 31);
+  const pick = (list, k) => {
     if (k <= 0) return [];
-    const seen = c => S.cards[c.ptb]?.hist.length;
-    const due = pool.filter(c => seen(c) && S.cards[c.ptb].due <= S.day).sort((a, b) => card(a.ptb).box - card(b.ptb).box || S.cards[a.ptb].due - S.cards[b.ptb].due);
-    const fresh = pool.filter(c => !seen(c)).map(c => ({ c, k: pct(caseTopic(c)) + r() * .35 })).sort((a, b) => a.k - b.k).map(x => x.c);
-    const rest = pool.filter(c => seen(c) && S.cards[c.ptb].due > S.day).map(c => ({ c, k: pct(caseTopic(c)) + r() * .2 })).sort((a, b) => a.k - b.k).map(x => x.c);
-    return [...due, ...fresh, ...rest].slice(0, k).map(c => c.ptb);
+    const seen = c => S.cards[c.uid]?.hist.length;
+    const due = list.filter(c => seen(c) && S.cards[c.uid].due <= S.day).sort((a, b) => card(a.uid).box - card(b.uid).box || S.cards[a.uid].due - S.cards[b.uid].due);
+    const fresh = list.filter(c => !seen(c)).map(c => ({ c, k: pct(caseTopic(c)) + r() * .35 })).sort((a, b) => a.k - b.k).map(x => x.c);
+    const rest = list.filter(c => seen(c) && S.cards[c.uid].due > S.day).map(c => ({ c, k: pct(caseTopic(c)) + r() * .2 })).sort((a, b) => a.k - b.k).map(x => x.c);
+    return [...due, ...fresh, ...rest].slice(0, k).map(c => c.uid);
   };
-  const nbSlots = S.wk + 1 >= S.nbNext ? Math.min(NB_MAX, n) : 0;
-  const nb = pick(D.cases.filter(isNB), nbSlots);
-  const q = [...nb, ...pick(D.cases.filter(c => !isNB(c)), n - nb.length)];
+  let q;
+  if (S.mix === "free") q = pick(pool, n);
+  else {
+    const nbSlots = S.wk + 1 >= S.nbNext ? Math.min(NB_MAX, n) : 0;
+    const nb = pick(pool.filter(isNB), nbSlots);
+    q = [...nb, ...pick(pool.filter(c => !isNB(c)), n - nb.length)];
+  }
   for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
   return q;
 }
-function schedule(ptb, verdict) {
-  const cd = card(ptb);
+function schedule(uid, verdict) {
+  const cd = card(uid);
   if (verdict === "fail") { cd.box = 0; cd.due = S.day; }
   else if (verdict === "part") { cd.box = 1; cd.due = S.day + 1; }
   else { cd.box = Math.min(5, cd.box + 1); cd.due = S.day + INTERVALS[cd.box]; }
@@ -539,14 +564,21 @@ let W = null;
 function renderWorkout() {
   const v = $("v-workout");
   if (!W) {
+    if (!CASES.length || !inUse().length) {
+      v.innerHTML = `<h2 class="h2">Today's workout</h2><div class="card start empty"><div class="meta"><div class="count">${CASES.length ? "All packs off" : "No packs yet"}</div>
+        <p class="sub">${CASES.length ? "Every pack is switched off. Switch one on to get cases." : "Cases come from packs. Import a pack file (.ecgpack) to start."}</p>
+        <button class="pri" id="gopk">${CASES.length ? "Go to Packs" : "Import a pack"}</button></div></div>`;
+      $("gopk").onclick = () => show("packs");
+      return;
+    }
     const q = planWorkout();
-    v.innerHTML = `<h2 class="h2">Today's workout</h2><p class="lead">Day ${S.day + 1}${S.wk ? `, ${S.wk} workout${S.wk === 1 ? "" : "s"} done` : ""}. Cases you found hard come back first.</p>
+    v.innerHTML = `<h2 class="h2">Today's workout</h2><p class="lead">Day ${S.day + 1}${S.wk ? `, ${plural(S.wk, "workout")} done` : ""}. Cases you found hard come back first.</p>
       <div class="card start"><div class="meta"><div class="count">${q.length}<span>${q.length === 1 ? "ECG today" : "ECGs today"}</span></div>
         <p class="sub">Read each ECG, enter your findings, choose the next step, then compare with the key. About ${q.length * 3} minutes.</p>
         <button class="pri" id="go">Start workout</button></div></div>`;
     $("go").onclick = () => {
       S.wk++;
-      if (q.some(p => isNB(CBY.get(p)))) S.nbNext = S.wk + NB_GAP[0] + Math.floor(Math.random() * (NB_GAP[1] - NB_GAP[0] + 1));
+      if (q.some(u => isNB(CBY.get(u)))) S.nbNext = S.wk + NB_GAP[0] + Math.floor(Math.random() * (NB_GAP[1] - NB_GAP[0] + 1));
       save(); W = { q, i: 0, res: [], t0: Date.now(), wk: S.wk }; startCase();
     };
     return;
@@ -564,16 +596,10 @@ function renderWorkout() {
   catch (err) {
     console.error(err);
     $("stage").innerHTML = `<div class="card stage"><h3 style="margin:0 0 6px;font-size:22px">Something went wrong with this case</h3>
-      <p class="muted small" style="margin:0 0 12px">Your progress is saved. Please tell the ECGainz team: case ${c.ptb}, stage "${esc(r.stage)}", error "${esc(err && err.message)}".</p>
+      <p class="muted small" style="margin:0 0 12px">Your progress is saved. Case ${esc(c.id)} in ${esc(c.pack.title)}, stage "${esc(r.stage)}", error "${esc(err && err.message)}".</p>
       <div class="row"><button class="pri" id="skipc">Skip to the next case</button></div></div>`;
     $("skipc").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
   }
-}
-function heroStrip() {
-  const c = CBY.get(920) || D.cases[0], a = c.strip, fs = c.fs, dx = 25 / fs * 4, H = 120, base = 84;
-  let d = `M0 ${base}H8V${base - 32}H28V${base}H40`;
-  for (let i = 0; i < a.length && 40 + i * dx < 2400; i += 2) d += `L${(40 + i * dx).toFixed(1)} ${(base - a[i] / 32).toFixed(1)}`;
-  return `<svg viewBox="0 0 1200 ${H}" preserveAspectRatio="xMinYMid slice" style="display:block;width:100%;height:100%"><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
 }
 function rstrip() {
   const n = W.q.length, seg = 50, w = 22 + n * seg, col = { pass: "var(--ok)", part: "var(--part)", fail: "var(--red)" };
@@ -652,14 +678,14 @@ function renderDec(c) {
 }
 function finishCase(c) {
   const r = W.cur; r.stage = "fb"; r.score = scoreCase(c, r.entered, r.answers);
-  const sc = r.score, cd = card(c.ptb);
-  cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), keyVersion: c.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id) });
-  schedule(c.ptb, sc.verdict); W.res.push({ ptb: c.ptb, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); logSession();
+  const sc = r.score, cd = card(c.uid);
+  cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), packVersion: c.pack.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id) });
+  schedule(c.uid, sc.verdict); W.res.push({ uid: c.uid, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); logSession();
   renderWorkout(); cue(sc.verdict);
 }
-// Log the workout after every finished case, so a workout left half-way still shows in Review and the export.
+// Log the workout after every finished case, so a workout left half-way still shows in Review.
 function logSession() {
-  const entry = { wk: W.wk, day: S.day, at: Date.now(), planned: W.q.length, results: W.res.map(x => ({ ptb: x.ptb, verdict: x.verdict, pct: Math.round(x.pct * 100), secs: x.secs, entered: x.entered, answers: x.answers, due: x.due })) };
+  const entry = { wk: W.wk, day: S.day, at: Date.now(), planned: W.q.length, results: W.res.map(x => ({ uid: x.uid, verdict: x.verdict, pct: Math.round(x.pct * 100), secs: x.secs, entered: x.entered, answers: x.answers, due: x.due })) };
   if (W.si == null) { S.sessions.push(entry); W.si = S.sessions.length - 1; } else S.sessions[W.si] = entry;
   save();
 }
@@ -675,21 +701,22 @@ function renderFeedback(c) {
   const stx = { ok: ["s-ok", "✓ Found"], part: ["s-part", "½ Partly"], miss: ["s-miss", "✗ Missed"], mmiss: ["s-neu", "– Not entered"] };
   const stk = i => i.tier === "M" && i.st === "miss" ? "mmiss" : i.st;
   const ov = { fail: ["s-miss", "✗ Over-call", "Not on this ECG. On a normal or borderline ECG this is a critical miss."], C: ["s-miss", "⚠ Unsafe over-call", "A critical finding that is not on this ECG."], I: ["s-part", "⚠ Over-call", "Not on this ECG; overstates a normal or borderline finding."] };
-  const nd = W.i + 1 >= W.q.length;
+  const nd = W.i + 1 >= W.q.length, src = c.source || {}, draft = c.status?.state !== "approved";
   $("stage").innerHTML = `<div class="verdict ${sc.verdict}" role="status"><svg class="vicon" viewBox="0 0 48 48" aria-hidden="true">${icon}</svg><div><div class="big">${V[0]}</div><p>${esc(V[1])}</p></div><div class="sc">${Math.round(sc.pct * 100)}%</div></div>
   <div class="fb">
-   <div class="card"><p class="muted small" style="margin:0">${KINDNAME[c.kind]}, PTB-XL record ${c.ptb}</p><h3 style="font-size:28px;margin:2px 0 0">${esc(c.title)}</h3></div>
+   <div class="card"><p class="muted small" style="margin:0">${KINDNAME[c.kind]}, ${esc(c.pack.title)}${src.label ? `, ${esc(src.label)}` : ""}</p><h3 style="font-size:28px;margin:2px 0 0">${esc(c.title)}</h3>
+    ${draft ? `<p class="small keydraft" style="margin:6px 0 0"><span class="tag tI">Draft key</span> ${esc(statusText(c.status))}</p>` : ""}</div>
    <div class="card"><h3>Findings</h3><div class="scroll"><table class="stack"><thead><tr><th>Tier</th><th>Key finding</th><th>Result</th><th>Points</th><th>Note</th></tr></thead><tbody>
     ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
-    ${sc.extras.map(x => { const f = FBY.get(x.id), o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
+    ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in key"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
    </tbody></table></div></div>
    ${sc.dec.length ? `<div class="card"><h3>Next steps</h3>${sc.dec.map(d => `<div class="dq"><h3 style="font-size:19px">${esc(d.q)} <span class="tag ${d.weight === "critical" ? "tC" : d.weight === "high" ? "tI" : "tM"}">${WNAME[d.weight]}</span></h3>
      ${d.options.map((o, j) => `<div class="opt ${j === d.answer ? "right" : j === d.chosen ? "wrong" : ""}"><span>${j === d.answer ? "✓" : j === d.chosen ? "✗" : "·"}</span><span>${esc(o)}${j === d.chosen ? " <b>(your answer)</b>" : ""}${(d.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></div>`).join("")}
      <p class="small" style="margin:6px 0 0">${esc(d.explain)}</p></div>`).join("")}</div>` : ""}
    <div class="card"><h3>Notes</h3><ul style="margin:0;padding-left:20px">${c.notes.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
-    <p class="small" style="margin:12px 0 0"><b>Machine measurements</b> <span class="muted">(GE 12SL, PTB-XL+)</span></p>${measLine(c.meas)}
-    <details style="margin-top:10px"><summary class="small">Dataset labels (PTB-XL)</summary><p class="small">${esc(c.report)}${c.report_en ? `<br><i>English (translation):</i> ${esc(c.report_en)}` : ""}</p><p class="small muted">${c.stmts.map(s => `${esc(s.desc)} (${s.lik})`).join(" · ")}</p></details>
-    <p class="small muted" style="margin:8px 0 0">Key status: ${esc(c.status)} · key v${c.version}</p></div>
+    ${c.meas ? `<p class="small" style="margin:12px 0 0"><b>Machine measurements</b>${c.measSource ? ` <span class="muted">(${esc(c.measSource)})</span>` : ""}</p>${measLine(c.meas)}` : ""}
+    ${src.report || (src.stmts && src.stmts.length) ? `<details style="margin-top:10px"><summary class="small">Source labels</summary><p class="small">${esc(src.report)}${src.report_en ? `<br><i>English (translation):</i> ${esc(src.report_en)}` : ""}</p>${src.stmts ? `<p class="small muted">${src.stmts.map(s => `${esc(s.desc)} (${s.lik})`).join(" · ")}</p>` : ""}</details>` : ""}
+    <p class="small muted" style="margin:8px 0 0">Key status: ${esc(statusText(c.status))} · ${esc(c.pack.title)} v${c.pack.version}</p></div>
    <div class="row end"><button class="pri" id="nx">${nd ? "Finish and review session" : "Next case"}</button></div>
   </div>`;
   $("nx").onclick = () => { W.i++; if (W.i < W.q.length) startCase(); else renderWorkout(); };
@@ -706,7 +733,7 @@ const VN = { pass: "Clean", part: "Partial", fail: "Critical miss" };
 /* a result is "fixed" when that case was a critical miss in an earlier workout and is now clean */
 function fixedMap() {
   const owe = new Set(), out = [];
-  S.sessions.forEach((ss, i) => { out[i] = ss.results.map(r => { const f = r.verdict === "pass" && owe.has(r.ptb); if (r.verdict === "fail") owe.add(r.ptb); else if (r.verdict === "pass") owe.delete(r.ptb); return f; }); });
+  S.sessions.forEach((ss, i) => { out[i] = ss.results.map(r => { const f = r.verdict === "pass" && owe.has(r.uid); if (r.verdict === "fail") owe.add(r.uid); else if (r.verdict === "pass") owe.delete(r.uid); return f; }); });
   return { out, open: owe.size };
 }
 function miniStrip(vs, fx = [], h = 30) {
@@ -722,7 +749,7 @@ function sessStats(ss, fx = []) {
   return { n: R.length, clean: R.filter(x => x.verdict === "pass").length, fails: R.filter(x => x.verdict === "fail").length, fixed: fx.filter(Boolean).length, mins: Math.max(1, Math.round(R.reduce((a, x) => a + (x.secs || 0), 0) / 60)) };
 }
 const stopped = ss => ss.planned && ss.results.length < ss.planned ? `stopped after ${ss.results.length} of ${ss.planned}` : "";
-const notes = st => [st.fails ? `<span class="s-miss">${st.fails} critical miss${st.fails === 1 ? "" : "es"}</span>` : "", st.fixed ? `<span class="s-ok">✓ ${st.fixed} fixed</span>` : ""].filter(Boolean).join("");
+const notes = st => [st.fails ? `<span class="s-miss">${plural(st.fails, "critical miss", "critical misses")}</span>` : "", st.fixed ? `<span class="s-ok">✓ ${st.fixed} fixed</span>` : ""].filter(Boolean).join("");
 /* clean sweep: every case in the workout clean. Streak = consecutive clean sweeps ending at the latest workout. */
 function sweepStreak() { let n = 0; for (let i = S.sessions.length - 1; i >= 0; i--) { const r = S.sessions[i].results; if (r.length && r.every(x => x.verdict === "pass")) n++; else break; } return n; }
 function sticker(streak = 0, big = false) {
@@ -734,15 +761,23 @@ function sticker(streak = 0, big = false) {
     <path d="M21 33h5l2-2 2 2h1l1.5-9 2 15 1.5-6h7" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
     ${big ? `<span class="stx"><b>Clean sweep</b>${streak > 1 ? `<small>${streak} in a row</small>` : `<small>Every case clean</small>`}</span>` : ""}</span>`;
 }
+// Per pack: cases tried out of the pack's cases, and how many of those were clean on their latest attempt.
+function packStats() {
+  return Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title)).map(p => {
+    const tried = p.cases.map(c => S.cards[uidOf(p.id, c.id)]).filter(cd => cd && cd.hist.length);
+    return { p, n: p.cases.length, tried: tried.length, clean: tried.filter(cd => cd.hist[cd.hist.length - 1].verdict === "pass").length };
+  });
+}
 function renderReview() {
   const V = $("v-review"), list = S.sessions;
   if (RV != null && list[RV]) return renderSession(RV);
   RV = null;
   const FX = fixedMap(), all = list.flatMap(ss => ss.results), T = topicMastery();
-  const everFailed = new Set(all.filter(x => x.verdict === "fail").map(x => x.ptb)).size, fixedN = everFailed - FX.open;
+  const everFailed = new Set(all.filter(x => x.verdict === "fail").map(x => x.uid)).size, fixedN = everFailed - FX.open;
   const col = p => p >= .8 ? "var(--ok)" : p >= .5 ? "var(--part)" : "var(--red)";
   const groups = []; [...list.keys()].reverse().forEach(i => { const m = fmtMonth(list[i]); if (!groups.length || groups[groups.length - 1][0] !== m) groups.push([m, []]); groups[groups.length - 1][1].push(i); });
-  V.innerHTML = `<h2 class="h2">Review</h2><p class="lead">${list.length ? "Every workout you've done. Tap one to see its cases again." : "Your workouts will appear here once you finish one."}</p>
+  const PS = packStats();
+  V.innerHTML = `<h2 class="h2">Review</h2><p class="lead">${list.length ? "Every workout you've done, across all your packs. Tap one to see its cases again." : "Your workouts will appear here once you finish one."}</p>
   ${sweepStreak() > 1 ? `<p class="streak">${sticker()}<span><b>${sweepStreak()} clean sweeps in a row.</b> Keep the streak going.</span></p>` : ""}
   <div class="kpis"><div class="kpi"><b>${list.length}</b><span>workouts</span></div><div class="kpi"><b>${all.filter(x => x.verdict === "pass").length}<small>/${all.length}</small></b><span>clean cases</span></div><div class="kpi"><b>${fixedN}<small>/${everFailed}</small></b><span>critical misses fixed</span></div></div>
   ${groups.map(([m, idx]) => `<h3 class="month">${esc(m)}</h3><ol class="hist">${idx.map(i => { const ss = list[i], st = sessStats(ss, FX.out[i]), [d1, d2] = fmtDay(ss);
@@ -751,47 +786,12 @@ function renderReview() {
       <span class="tally${st.clean === st.n ? " sweep" : ""}">${st.clean === st.n ? sticker() : ""}<span class="tl"><b>${st.clean}<small>/${st.n}</small></b><span>clean</span></span></span>
       <svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       ${notes(st) ? `<span class="notes">${notes(st)}</span>` : ""}</button></li>`; }).join("")}</ol>`).join("")}
-  <div class="card" style="margin-top:28px"><h3 style="margin:0 0 6px;font-size:22px">Topics</h3><p class="small muted" style="margin:0 0 10px">Accuracy over each case's last three attempts, weighted by tier.</p>
-   ${TOPICS.map(t => { const [g, m] = T[t] || [0, 0], p = m ? g / m : null; return `<div class="bar"><span>${esc(t)}</span><div class="trk">${p === null ? "" : `<div class="fill" style="width:${Math.max(3, p * 100)}%;background:${col(p)}"></div>`}</div><span class="v">${p === null ? `<span class="small muted">–</span>` : Math.round(p * 100) + "%"}</span></div>`; }).join("")}</div>`;
-  V.insertAdjacentHTML("beforeend", `<div class="card exportc"><h3 style="margin:0 0 6px;font-size:22px">Send your results</h3>
-    <p class="small muted" style="margin:0 0 12px">At the end of the pilot, export your results and send the file to Elijah. It holds your code and your answers, nothing else.</p>
-    <div class="row"><button class="pri" id="exp">Export my results</button><button class="ghost" id="rsb">Restore from a file</button></div>
-    <label class="sr" for="rsf">Restore file</label><input type="file" id="rsf" accept=".json,application/json" hidden>
-    <p class="small muted" id="rsm" role="status" style="margin:10px 0 0">Lost your progress? Restore it from a file you exported earlier.</p></div>`);
-  $("exp").onclick = () => exportMine("results");
-  wireRestore();
+  <div class="grid2" style="margin-top:28px">
+  <div class="card"><h3 style="margin:0 0 6px;font-size:22px">Topics</h3><p class="small muted" style="margin:0 0 10px">Accuracy over each case's last three attempts, weighted by tier, across all packs.</p>
+   ${TOPICS.map(t => { const [g, m] = T[t] || [0, 0], p = m ? g / m : null; return `<div class="bar"><span>${esc(t)}</span><div class="trk">${p === null ? "" : `<div class="fill" style="width:${Math.max(3, p * 100)}%;background:${col(p)}"></div>`}</div><span class="v">${p === null ? `<span class="small muted">–</span>` : Math.round(p * 100) + "%"}</span></div>`; }).join("") || `<p class="small muted">Import a pack to see topics.</p>`}</div>
+  <div class="card" id="rvpacks"><h3 style="margin:0 0 6px;font-size:22px">Packs</h3><p class="small muted" style="margin:0 0 10px">Cases tried in each pack, and how many were clean last time.</p>
+   ${PS.map(x => `<div class="bar"><span>${esc(x.p.title)}</span><div class="trk">${x.tried ? `<div class="fill" style="width:${Math.max(3, x.clean / x.n * 100)}%;background:var(--ok)"></div>` : ""}</div><span class="v small">${x.clean}/${x.tried} <span class="muted">of ${x.n}</span></span></div>`).join("") || `<p class="small muted">No packs yet.</p>`}</div></div>`;
   V.querySelectorAll(".hrow").forEach(b => b.onclick = () => { RV = +b.dataset.s; renderReview(); scrollTo({ top: 0 }); });
-}
-function exportMine(kind) {
-  const out = { app: "ECGainz", version: APPV, kind, code: USER.code, exported: new Date().toISOString(), start: S.start, day: S.day, sessions: S.sessions, cards: S.cards, flags: S.flags };
-  if (kind === "keys") out.edits = S.edits;
-  download(`ECGainz_${USER.code}_${kind}_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out), "application/json");
-}
-// Restore replaces this device's progress with an exported file. Only a file with the signed-in code is accepted.
-function wireRestore() {
-  $("rsb").onclick = () => $("rsf").click();
-  $("rsf").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) $("rsm").textContent = restoreMine(await f.text()); };
-}
-function restoreMine(text) {
-  let j; try { j = JSON.parse(text); } catch (e) { j = null; }
-  if (!j || j.app !== "ECGainz" || !j.code || !Array.isArray(j.sessions) || typeof j.cards !== "object") return "That isn't an ECGainz export file, so nothing changed.";
-  if (j.code !== USER.code) return `That file belongs to ${j.code}. Sign in as ${j.code} to restore it. Nothing changed.`;
-  const nS = S.sessions.length, nF = Object.keys(S.flags).length, fF = Object.keys(j.flags || {}).length;
-  if ((nS || nF || Object.keys(S.cards).length) && !confirm(`Replace this device's progress with the file?\n\nThis device: ${nS} workout${nS === 1 ? "" : "s"}, ${nF} flag${nF === 1 ? "" : "s"}.\nThe file (${String(j.exported || "").slice(0, 10)}): ${j.sessions.length} workout${j.sessions.length === 1 ? "" : "s"}, ${fF} flag${fF === 1 ? "" : "s"}.${nS > j.sessions.length || nF > fF ? "\n\nThis device has more than the file. Anything not in the file will be lost." : ""}`)) return "Nothing changed.";
-  const keep = { sound: S.sound, edits: S.edits };
-  S = Object.assign(fresh(), keep, { start: j.start || null, day: j.day || 0, cards: j.cards || {}, sessions: j.sessions, flags: j.flags || {} });
-  if (j.edits && roleOf(USER.code) === "A") S.edits = j.edits;
-  S.wk = S.sessions.reduce((m, x) => Math.max(m, x.wk || 0), 0); S.nbNext = S.wk + 1;
-  if (S.start) S.dayOff = Math.max(0, S.day - Math.round((midnight(Date.now()) - S.start) / 864e5));
-  syncDay(); save(); W = null; RV = null;
-  const msg = roleOf(USER.code) === "E" ? `Restored ${fF} flag${fF === 1 ? "" : "s"} from the file.` : `Restored ${S.sessions.length} workout${S.sessions.length === 1 ? "" : "s"}${fF ? ` and ${fF} flag${fF === 1 ? "" : "s"}` : ""} from the file.`;
-  show(roleOf(USER.code) === "E" ? "editor" : "review"); if ($("rsm")) $("rsm").textContent = msg;
-  return msg;
-}
-async function download(name, text, type) {
-  const blob = new Blob([text], { type });
-  try { const f = new File([blob], name, { type }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ files: [f], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function renderSession(i, V = $("v-review"), done = false) {
   const ss = S.sessions[i], fx = fixedMap().out[i], st = sessStats(ss, fx), streak = sweepStreak();
@@ -801,141 +801,91 @@ function renderSession(i, V = $("v-review"), done = false) {
    ${st.clean === st.n ? sticker(done && streak > 1 ? streak : 0, true) : ""}</div>
    <div class="sesshead">${miniStrip(ss.results.map(x => x.verdict), fx, 44)}</div>
    <div class="kpis"><div class="kpi"><b class="${st.clean === st.n ? "s-ok" : ""}">${st.clean}<small>/${st.n}</small></b><span>clean</span></div><div class="kpi"><b class="${st.fails ? "s-miss" : ""}">${st.fails}</b><span>critical miss${st.fails === 1 ? "" : "es"}</span></div><div class="kpi"><b class="${st.fixed ? "s-ok" : ""}">${st.fixed}</b><span>fixed from earlier</span></div></div>
-   <ol class="sess">${ss.results.map((x, k) => { const c = eff(x.ptb), sc = x.entered ? scoreCase(c, x.entered, x.answers || {}) : null;
+   <ol class="sess">${ss.results.map((x, k) => { const c = eff(x.uid);
+     if (!c) return `<li class="${x.verdict}"><span class="n">${k + 1}</span><div><div class="t">Case no longer available</div><div class="muted small">Its pack was removed or no longer has this case. Your result is kept.</div></div><span class="vpill ${x.verdict}">${VN[x.verdict]}</span></li>`;
+     const sc = x.entered ? scoreCase(c, x.entered, x.answers || {}) : null;
      const ms = sc ? sc.items.filter(it => it.tier !== "M" && it.st !== "ok") : [], wrong = sc ? sc.dec.filter(d => !d.right) : [];
-     return `<li class="${x.verdict}"><span class="n">${k + 1}</span><div><div class="t">${esc(c.title)}</div><div class="muted small">${esc(KINDNAME[c.kind])}${done && x.verdict !== "pass" ? `, ${back(x.due)}` : ""}</div></div>
+     return `<li class="${x.verdict}"><span class="n">${k + 1}</span><div><div class="t">${esc(c.title)}</div><div class="muted small">${esc(KINDNAME[c.kind])} · ${esc(c.pack.title)}${done && x.verdict !== "pass" ? `, ${back(x.due)}` : ""}</div></div>
       <span class="vpill ${x.verdict}">${VN[x.verdict]}${fx[k] ? `<small>✓ Fixed</small>` : ""}</span>
-      <details data-p="${x.ptb}"><summary>${x.verdict === "pass" ? "See the ECG again" : "See the ECG and what you missed"}</summary><div class="ecg rv-ecg"></div>
+      <details data-u="${esc(x.uid)}"><summary>${x.verdict === "pass" ? "See the ECG again" : "See the ECG and what you missed"}</summary><div class="ecg rv-ecg"></div>
       ${sc ? `<ul class="mini">${ms.map(it => `<li>${it.st === "part" ? "Partly: " : "Missed: "}<b>${esc(stmt(it.id))}</b> <span class="tag t${it.tier}">${TIERNAME[it.tier]}</span></li>`).join("")}
        ${sc.overs.map(o => `<li>Over-call: <b>${esc(stmt(o.id))}</b></li>`).join("")}
        ${wrong.map(d => `<li>${esc(d.q)} <b>${esc(d.options[d.answer])}</b>${d.chosen != null ? ` <span class="muted">(you chose: ${esc(d.options[d.chosen])})</span>` : ""}</li>`).join("")}
        ${!ms.length && !wrong.length && !sc.overs.length ? `<li class="muted">Nothing missed.</li>` : ""}
        <li class="muted">You entered: ${esc(x.entered.map(stmt).join(", ") || "nothing")}</li></ul>` : ""}</details></li>`; }).join("")}</ol>`;
   if (done) {
-    V.insertAdjacentHTML("beforeend", `<div class="row end"><button class="pri" id="again">Next workout</button><button id="tog">See all workouts</button>${roleOf(USER.code) === "A" ? `<span class="sp"></span><button class="ghost" id="nd">Skip to tomorrow (admin test)</button>` : ""}</div>`);
+    V.insertAdjacentHTML("beforeend", `<div class="row end"><button class="pri" id="again">Next workout</button><button id="tog">See all workouts</button></div>`);
     $("again").onclick = () => { W = null; renderWorkout(); scrollTo({ top: 0 }); };
     $("tog").onclick = () => { W = null; show("review"); };
-    if ($("nd")) $("nd").onclick = () => { S.dayOff = (S.dayOff || 0) + 1; S.day++; save(); W = null; renderWorkout(); };
   } else $("rvb").onclick = () => { RV = null; renderReview(); scrollTo({ top: 0 }); };
-  V.querySelectorAll("details[data-p]").forEach(d => d.ontoggle = () => { const el = d.querySelector(".rv-ecg"); if (d.open && !el.innerHTML) drawEcg(eff(+d.dataset.p), el); });
+  V.querySelectorAll("details[data-u]").forEach(d => d.ontoggle = () => { const el = d.querySelector(".rv-ecg"), c = eff(d.dataset.u); if (d.open && c && !el.innerHTML) drawEcg(c, el); });
 }
 
-/* ---------- editor view (mock) ---------- */
-let EDsel = D.cases[0].ptb, EDdraft = null;
-function renderEditor() {
-  if (!EDdraft || EDdraft.ptb !== EDsel) { const c = eff(EDsel); EDdraft = { ptb: EDsel, key: structuredClone(c.key), decisions: structuredClone(c.decisions), status: c.status, version: c.version }; }
-  const c = eff(EDsel), d = EDdraft;
-  const isE = USER && roleOf(USER.code) === "E";
-  $("v-editor").innerHTML = `<h2 class="h2">${isE ? "Review the answer keys" : "Editor"}</h2><p class="lead">${isE ? "Check each case's key and next-step answer. If anything is wrong or arguable, flag it with a comment. Keys stay fixed during the pilot; your flags are reviewed afterwards." : "Edit tiers, findings and next-step answers, then approve each case. When all are approved, export the keys and send them to Elijah to freeze into the pilot build."}</p>
-  <div class="row edbar"><span class="small muted">${isE ? `${Object.keys(S.flags).length} flag${Object.keys(S.flags).length === 1 ? "" : "s"} saved` : `${D.cases.filter(x => eff(x.ptb).status.startsWith("Approved")).length} of ${D.cases.length} approved`}</span><span class="sp"></span><button id="edx">${isE ? "Export my flags" : "Export approved keys"}</button>${isE ? `<button class="ghost" id="rsb">Restore from a file</button><label class="sr" for="rsf">Restore file</label><input type="file" id="rsf" accept=".json,application/json" hidden>` : ""}</div>${isE ? `<p class="small muted" id="rsm" role="status"></p>` : ""}
-  
-  <div class="ed"><div class="elist">${D.cases.map(x => { const e = eff(x.ptb); return `<button data-p="${x.ptb}" aria-current="${x.ptb === EDsel}"><span>${esc(x.title)}</span><small>${esc(KINDNAME[x.kind])}, ${e.status.startsWith("Approved") ? `<b class="s-ok">approved</b>` : "draft"}${S.flags[x.ptb] ? `, <b class="s-miss">flagged</b>` : ""}</small></button>`; }).join("")}</div>
-  <div class="card"><div class="row"><h3 style="margin:0;font-size:24px">${esc(c.title)}</h3><span class="sp"></span><span class="status ${d.status.startsWith("Approved") ? "s-ok" : "s-part"}">${esc(d.status)}</span></div>
-   <p class="small muted" style="margin:4px 0 10px">${esc(KINDNAME[c.kind])}. ${esc(c.stem)}</p><div class="ecg" id="eecg"></div>
-   <h3 style="margin:16px 0 6px;font-size:20px">Answer key</h3>
-   <div class="scroll"><table class="stack"><thead><tr><th>Finding</th><th>Tier</th><th>Also accepted</th><th>Half credit</th><th></th></tr></thead><tbody>
-   ${d.key.map((it, i) => `<tr><td><b>${esc(stmt(it.id))}</b></td><td><select class="tier" data-i="${i}" aria-label="Tier">${["C", "I", "M"].map(t => `<option value="${t}" ${t === it.tier ? "selected" : ""}>${TIERNAME[t]}</option>`).join("")}</select></td><td class="small">${esc(it.accept.filter(x => x !== it.id).map(stmt).join("; ") || "–")}</td><td class="small">${esc(it.partial.map(stmt).join("; ") || "–")}</td><td><button class="ghost" data-del="${i}" aria-label="Remove">Remove</button></td></tr>`).join("")}
-   </tbody></table></div>
-   <form class="addrow edonly" id="addf"><input id="addi" list="allf" placeholder="Add a finding" aria-label="Add finding"><button>Add</button></form>
-   <datalist id="allf">${D.findings.map(f => `<option value="${esc(f.statement)}">`).join("")}</datalist><p class="msg" id="addm"></p>
-   ${d.decisions.length ? `<h3 style="margin:16px 0 6px;font-size:20px">Next-step questions</h3>${d.decisions.map((q, i) => `<div class="dq"><div class="row"><b>${esc(q.q)}</b><span class="sp"></span><select class="tier" data-w="${i}" aria-label="Weight">${["critical", "high", "moderate"].map(w => `<option value="${w}" ${w === q.weight ? "selected" : ""}>${WNAME[w]}</option>`).join("")}</select></div>
-     ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="e${i}" data-q="${i}" value="${j}" ${j === q.answer ? "checked" : ""}><span>${esc(o)}${(q.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></label>`).join("")}</div>`).join("")}` : ""}
-   <div class="row edonly" style="margin-top:14px"><button id="sv">Save draft</button><button class="pri" id="ap">Approve for release</button><span class="sp"></span><button class="ghost" id="rv">Revert to original</button></div>
-   <div class="flag"><h3 style="margin:0 0 8px;font-size:20px">Flag this key</h3><label class="sr" for="flagt">Comment</label><textarea id="flagt" placeholder="What should change, and why?">${esc(S.flags[EDsel]?.text || "")}</textarea><div class="row" style="margin-top:10px"><button class="pri" id="flagb">Save flag</button><span class="small muted" id="flagm">${S.flags[EDsel] ? "Flag saved. Export your flags when you finish." : "Saved on this device until you export."}</span></div></div></div></div>`;
-  drawEcg(c, $("eecg"));
-  if (isE) $("v-editor").querySelectorAll("select, input[type=radio]").forEach(x => x.disabled = true);
-  const V = $("v-editor");
-  V.querySelectorAll(".elist button").forEach(b => b.onclick = () => { EDsel = +b.dataset.p; EDdraft = null; renderEditor(); });
-  V.querySelectorAll("select[data-i]").forEach(s => s.onchange = () => { d.key[+s.dataset.i].tier = s.value; });
-  V.querySelectorAll("select[data-w]").forEach(s => s.onchange = () => { d.decisions[+s.dataset.w].weight = s.value; });
-  V.querySelectorAll("input[data-q]").forEach(r => r.onchange = () => { const q = d.decisions[+r.dataset.q]; q.answer = +r.value; if (q.unsafe) q.unsafe = q.unsafe.filter(x => x !== q.answer); });
-  V.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { d.key.splice(+b.dataset.del, 1); renderEditor(); });
-  $("addf").onsubmit = e => { e.preventDefault(); const v = $("addi").value.trim(), m = M.match(IDX, v); const am = $("addm");
-    if (m.status !== "ACCEPT") { am.className = "msg err"; am.textContent = "Not found in the findings list."; return; }
-    if (d.key.some(i => i.id === m.id)) { am.className = "msg"; am.textContent = "Already in the key."; return; }
-    d.key.push({ id: m.id, tier: FBY.get(m.id).tier, accept: [m.id], partial: [], note: "" }); renderEditor(); };
-  const commit = status => { S.edits[EDsel] = { key: d.key, decisions: d.decisions, status, version: (eff(EDsel).version || 1) + 1 }; save(); EDdraft = null; renderEditor(); };
-  $("sv").onclick = () => commit("Draft (edited) - pending approval");
-  $("ap").onclick = () => commit("Approved by " + USER.code + ", " + new Date().toLocaleDateString("en-GB"));
-  $("rv").onclick = () => { delete S.edits[EDsel]; save(); EDdraft = null; renderEditor(); };
-  $("flagb").onclick = () => { const t = $("flagt").value.trim(); if (t) S.flags[EDsel] = { text: t, at: Date.now(), title: c.title, keyVersion: c.version }; else delete S.flags[EDsel]; save(); renderEditor(); };
-  $("edx").onclick = () => exportMine(isE ? "flags" : "keys");
-  if (isE) wireRestore();
+/* ---------- packs view: import, switch on/off, remove ---------- */
+let PKMSG = null, PKRM = null, PKN = 0; // last import message; pack id waiting for remove confirmation
+async function importFile(file) {
+  let bytes; try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { return { ok: false, text: `Couldn't read ${file.name}.` }; }
+  const r = P.read(bytes, window.fflate, CORE);
+  if (!r.ok) return { ok: false, text: `${file.name} wasn't imported.`, errors: r.errors };
+  const p = r.pack;
+  // A pack may add findings, but two packs on one device can't define the same extra finding differently.
+  for (const f of p.findings || []) for (const o of Object.values(PACKS)) if (o.id !== p.id) { const g = (o.findings || []).find(x => x.id === f.id); if (g && JSON.stringify(g) !== JSON.stringify(f)) return { ok: false, text: `${file.name} wasn't imported.`, errors: [`Its finding ${f.id} clashes with the same finding in ${o.title}.`] }; }
+  const plan = P.importPlan(p, PACKS);
+  if (plan.action === "same") return { ok: false, text: `You already have ${p.title} version ${p.version}. Nothing changed.` };
+  if (plan.action === "older") return { ok: false, text: `${file.name} is version ${p.version} of ${p.title}, older than the version ${plan.have} you have. Nothing changed.` };
+  p.imported = new Date().toISOString();
+  await dbPut(p); PACKS[p.id] = p;
+  if (plan.action === "add") return { ok: true, text: `Imported ${p.title} (${plural(p.cases.length, "case")}).` };
+  // Update: history is kept by case id. A case whose critical findings changed comes back next workout (Q18).
+  for (const id of plan.criticalChanged) { const cd = S.cards[uidOf(p.id, id)]; if (cd && cd.hist.length) cd.due = Math.min(cd.due ?? S.day, S.day); }
+  save();
+  return { ok: true, text: `Updated ${p.title} from version ${plan.from} to ${p.version}: ${plan.added.length} new, ${plan.changed.length} changed, ${plan.retired.length} retired. Your history is kept.`, detail: plan };
 }
-
-/* ---------- admin results ---------- */
-let RES = [];
-function renderResults() {
-  const V = $("v-results"), learners = RES.filter(r => r.kind === "results"), flagFiles = RES.filter(r => r.flags && Object.keys(r.flags).length);
-  const rows = learners.map(r => { const all = r.sessions.flatMap(s => s.results); const failed = new Set(all.filter(x => x.verdict === "fail").map(x => x.ptb));
-    const lastV = {}; all.forEach(x => lastV[x.ptb] = x.verdict); const open = [...failed].filter(p => lastV[p] !== "pass").length;
-    return { code: r.code, wk: r.sessions.length, n: all.length, clean: all.filter(x => x.verdict === "pass").length, part: all.filter(x => x.verdict === "part").length, fail: all.filter(x => x.verdict === "fail").length, fixed: failed.size - open, failed: failed.size, mins: Math.round(all.reduce((a, x) => a + (x.secs || 0), 0) / 60), first: r.sessions[0]?.at, last: r.sessions[r.sessions.length - 1]?.at }; }).sort((a, b) => a.code.localeCompare(b.code));
-  const byCase = {}; learners.forEach(r => r.sessions.forEach(s => s.results.forEach(x => { const b = byCase[x.ptb] = byCase[x.ptb] || { n: 0, fail: 0, pass: 0 }; b.n++; if (x.verdict === "fail") b.fail++; if (x.verdict === "pass") b.pass++; })));
-  const hard = Object.entries(byCase).sort((a, b) => b[1].fail / b[1].n - a[1].fail / a[1].n).slice(0, 8);
-  const d = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "–";
-  V.innerHTML = `<h2 class="h2">Pilot results</h2><p class="lead">Add the files learners and editors send you. Nothing is uploaded: the files are read on this device only.</p>
-   <div class="card"><label class="drop" id="drop"><input type="file" id="rf" accept=".json,application/json" multiple><b>Choose result files</b><span class="small muted">or drop them here. ${RES.length} file${RES.length === 1 ? "" : "s"} loaded.</span></label>
-   ${RES.length ? `<div class="row" style="margin-top:12px"><button class="pri" id="csv">Download combined CSV</button><button class="ghost" id="clr">Clear files</button></div>` : ""}</div>
-   ${rows.length ? `<div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Learners</h3><div class="scroll"><table><thead><tr><th>Code</th><th>Workouts</th><th>Cases</th><th>Clean</th><th>Partial</th><th>Critical miss</th><th>Fixed</th><th>Time</th><th>Active</th></tr></thead><tbody>
-     ${rows.map(r => `<tr><td><b>${esc(r.code)}</b></td><td class="num">${r.wk}</td><td class="num">${r.n}</td><td class="num s-ok">${r.clean}</td><td class="num s-part">${r.part}</td><td class="num s-miss">${r.fail}</td><td class="num">${r.fixed}/${r.failed}</td><td class="num">${r.mins} min</td><td class="small">${d(r.first)} to ${d(r.last)}</td></tr>`).join("")}</tbody></table></div></div>
-    <div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Hardest cases</h3><div class="scroll"><table><thead><tr><th>Case</th><th>Attempts</th><th>Critical miss</th><th>Clean</th></tr></thead><tbody>
-     ${hard.map(([p, b]) => `<tr><td>${esc(CBY.get(+p)?.title || p)}</td><td class="num">${b.n}</td><td class="num s-miss">${Math.round(b.fail / b.n * 100)}%</td><td class="num s-ok">${Math.round(b.pass / b.n * 100)}%</td></tr>`).join("")}</tbody></table></div></div>` : ""}
-   ${flagFiles.length ? `<div class="card" style="margin-top:20px"><h3 style="margin:0 0 10px;font-size:22px">Flagged keys</h3><ul style="margin:0;padding-left:20px">${flagFiles.flatMap(r => Object.entries(r.flags).map(([p, f]) => `<li><b>${esc(f.title || CBY.get(+p)?.title || p)}</b> <span class="muted small">(${esc(r.code)})</span><br>${esc(f.text)}</li>`)).join("")}</ul></div>` : ""}`;
-  const take = files => Promise.all([...files].map(f => f.text().then(t => { try { const j = JSON.parse(t); if (j.app === "ECGainz" && j.code) { RES = RES.filter(x => !(x.code === j.code && x.kind === j.kind)); RES.push(j); } } catch (e) {} }))).then(renderResults);
-  $("rf").onchange = e => take(e.target.files);
-  const dr = $("drop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files); };
-  if ($("clr")) $("clr").onclick = () => { RES = []; renderResults(); };
-  if ($("csv")) $("csv").onclick = () => {
-    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, head = ["code", "workout", "date", "case_order", "ptb", "case_title", "kind", "verdict", "score_pct", "seconds", "entered", "answers"];
-    const lines = [head.join(",")]; learners.forEach(r => r.sessions.forEach(s => s.results.forEach((x, k) => lines.push([r.code, s.wk, s.at ? new Date(s.at).toISOString().slice(0, 10) : "", k + 1, x.ptb, CBY.get(x.ptb)?.title, CBY.get(x.ptb)?.kind, x.verdict, x.pct, x.secs, (x.entered || []).map(stmt).join("; "), JSON.stringify(x.answers || {})].map(q).join(",")))));
-    download(`ECGainz_pilot_results_${new Date().toISOString().slice(0, 10)}.csv`, lines.join("\n"), "text/csv");
-  };
+async function importFiles(files) {
+  const out = [];
+  for (const f of files) out.push(await importFile(f));
+  rebuild(); W = null; PKMSG = out; PKN++; renderPacks();
+}
+function renderPacks() {
+  const V = $("v-packs"), list = Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title));
+  const kinds = p => ["abnormal", "normal", "borderline"].map(k => [k, p.cases.filter(c => c.kind === k).length]).filter(x => x[1]).map(([k, n]) => `${n} ${k}`).join(", ");
+  const approved = p => p.cases.filter(c => c.status?.state === "approved").length;
+  V.innerHTML = `<h2 class="h2">Packs</h2><p class="lead">A pack is a set of cases from one source. Import pack files (.ecgpack) here. They stay in this browser on this device and are never uploaded.</p>
+   <div class="card"><label class="drop" id="pkdrop"><input type="file" id="pkf" accept=".ecgpack" multiple><b>Choose pack files</b><span class="small muted">or drop them here</span></label>
+   ${PKMSG ? `<div id="pkm" data-n="${PKN}" role="status" style="margin-top:12px">${PKMSG.map(m => `<p class="msg ${m.ok ? "ok" : "err"}" style="margin:4px 0">${esc(m.text)}</p>${m.errors ? `<ul class="small" style="margin:0 0 8px">${m.errors.slice(0, 6).map(e => `<li>${esc(e)}</li>`).join("")}${m.errors.length > 6 ? `<li>…and ${m.errors.length - 6} more</li>` : ""}</ul>` : ""}`).join("")}</div>` : `<p class="small muted" id="pkm" role="status" style="margin:10px 0 0"></p>`}</div>
+   ${list.length ? `<ul class="pklist">${list.map(p => `<li class="card pk" data-id="${esc(p.id)}">
+     <div class="row"><h3 style="margin:0;font-size:22px">${esc(p.title)}</h3><span class="tag tM">v${p.version}</span><span class="sp"></span>
+      <label class="pkon"><input type="checkbox" data-on="${esc(p.id)}" ${S.off[p.id] ? "" : "checked"}> Use in workouts</label></div>
+     <p class="small muted" style="margin:4px 0 8px">${plural(p.cases.length, "case")} (${kinds(p)}) · by ${esc(p.author)} · keys: ${approved(p)} approved, ${p.cases.length - approved(p)} draft${p.basedOn ? ` · based on ${esc(p.basedOn.title || p.basedOn.id)}${p.basedOn.author ? ` by ${esc(p.basedOn.author)}` : ""}` : ""}</p>
+     ${p.description ? `<p class="small" style="margin:0 0 6px">${esc(p.description)}</p>` : ""}
+     <p class="small muted" style="margin:0"><b>Licence:</b> ${esc(p.licence)}<br><b>Sources:</b> ${esc(p.attribution)}</p>
+     <div class="row" style="margin-top:10px">${PKRM === p.id ? `<span class="small">Remove this pack from this device? Your history with it is kept.</span><button class="pri" data-rmyes="${esc(p.id)}">Remove</button><button class="ghost" data-rmno="1">Keep</button>` : `<button class="ghost" data-rm="${esc(p.id)}">Remove</button>`}</div></li>`).join("")}</ul>` : ""}
+   <div class="card" style="margin-top:20px"><h3 style="margin:0 0 6px;font-size:22px">Case mix</h3>
+    <label class="opt"><input type="radio" name="mix" value="limited" ${S.mix !== "free" ? "checked" : ""}><span>At most one normal or borderline ECG per workout, one every 1 to 4 workouts</span></label>
+    <label class="opt"><input type="radio" name="mix" value="free" ${S.mix === "free" ? "checked" : ""}><span>Mix normal and borderline ECGs in freely</span></label></div>`;
+  $("pkf").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) importFiles(fs); };
+  const dr = $("pkdrop"); dr.ondragover = e => { e.preventDefault(); dr.classList.add("over"); }; dr.ondragleave = () => dr.classList.remove("over"); dr.ondrop = e => { e.preventDefault(); dr.classList.remove("over"); importFiles([...e.dataTransfer.files]); };
+  V.querySelectorAll("input[data-on]").forEach(x => x.onchange = () => { if (x.checked) delete S.off[x.dataset.on]; else S.off[x.dataset.on] = true; save(); W = null; });
+  V.querySelectorAll("button[data-rm]").forEach(b => b.onclick = () => { PKRM = b.dataset.rm; PKMSG = null; renderPacks(); });
+  V.querySelectorAll("button[data-rmno]").forEach(b => b.onclick = () => { PKRM = null; renderPacks(); });
+  V.querySelectorAll("button[data-rmyes]").forEach(b => b.onclick = async () => { const p = PACKS[b.dataset.rmyes]; await dbDel(p.id); delete PACKS[p.id]; delete S.off[p.id]; save(); PKRM = null; rebuild(); W = null; PKMSG = [{ ok: true, text: `Removed ${p.title}. Your history with it is kept.` }]; renderPacks(); });
+  V.querySelectorAll("input[name=mix]").forEach(x => x.onchange = () => { S.mix = x.value; save(); W = null; });
 }
 
 /* ---------- tabs ---------- */
 function show(v) {
-  if (v !== "signin" && (!USER || !ROLES[roleOf(USER.code)].tabs.includes(v))) v = USER ? ROLES[roleOf(USER.code)].tabs[0] : "signin";
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
-  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "editor") renderEditor(); if (v === "results") renderResults();
+  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); }
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") PKMSG = null; show(b.dataset.v); });
 
-/* ---------- sign-in and roles ---------- */
-const ROLES = { P: { name: "Learner", tabs: ["workout", "review", "about"] }, E: { name: "Editor", tabs: ["editor", "about"] }, A: { name: "Admin", tabs: ["workout", "review", "editor", "results", "about"] } };
-const PINH = {"P01": "9291cf4d479a326d68a49e57", "P02": "ead290ba77e313ab115e3a3a", "P03": "3d63ae4353c247efb4013196", "P04": "e9f1b639eb671086176cc735", "P05": "b4ce3404386afafa786a6e41", "P06": "c4e3484561cb4b41e4a290c2", "P07": "20106f0ecaf29a6ad55b508d", "P08": "c6c519a05c0d3a432a5997d2", "P09": "d6cf99dbaac483a3f03d74c5", "P10": "91d0f033ab41d6adc29f5e28", "E01": "2f6065ed6dd6942db717b724", "E02": "5da502b601818c1761e91e6f", "E03": "2fa0fdd516c15c06447f5532", "E04": "0f12e90a6f210d5f694461cb", "E05": "f4e69ad636d7a28f38932a1f", "ADMIN": "80670446de2cf693fd2a07dd"};
-let USER = null; try { USER = JSON.parse(localStorage.getItem("ecgainz.user")); if (USER && !PINH[USER.code]) USER = null; } catch (e) {}
-function roleOf(code) { return code === "ADMIN" ? "A" : code[0]; }
-function sha256(str) {
-  const K = [], H0 = []; let n = 2, c = 0;
-  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
-  while (c < 64) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (c < 8) H0[c] = frac(Math.pow(n, 1 / 2)); K[c++] = frac(Math.pow(n, 1 / 3)); } n++; }
-  const b = new TextEncoder().encode(str), l = b.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6); m.set(b); m[l] = 0x80;
-  const dv = new DataView(m.buffer); dv.setUint32(m.length - 4, l * 8); const h = H0.slice(), w = new Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
-  for (let o = 0; o < m.length; o += 64) {
-    for (let t = 0; t < 16; t++) w[t] = dv.getUint32(o + t * 4);
-    for (let t = 16; t < 64; t++) { const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10); w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0; }
-    let [A, B, C, D, E, F, G, Hh] = h;
-    for (let t = 0; t < 64; t++) { const t1 = (Hh + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + K[t] + w[t]) | 0, t2 = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0; Hh = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0; }
-    [A, B, C, D, E, F, G, Hh].forEach((v, k) => h[k] = (h[k] + v) | 0);
-  }
-  return h.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("");
-}
-function applyRole() {
-  document.body.classList.toggle("out", !USER);
-  document.body.classList.toggle("roleE", !!USER && roleOf(USER.code) === "E");
-  $("whoami").textContent = USER ? USER.code : "";
-  const allowed = USER ? ROLES[roleOf(USER.code)].tabs : [];
-  document.querySelectorAll("nav.tabs button").forEach(b => b.hidden = !allowed.includes(b.dataset.v));
-}
-function home() { applyRole(); if (!USER) return show("signin"); setSound(); show(ROLES[roleOf(USER.code)].tabs[0]); }
-$("sif").onsubmit = e => { e.preventDefault(); const c = $("sic").value.trim().toUpperCase(), pin = $("sip").value.trim(), m = $("sim");
-  if (!PINH[c]) { m.className = "msg err"; m.textContent = "That code isn't on the pilot list. Check it and try again."; return; }
-  if (!/^\d{4}$/.test(pin) || sha256(`ecgainz-v05:${c}:${pin}`).slice(0, 24) !== PINH[c]) { m.className = "msg err"; m.textContent = "Code and PIN don't match. Check your PIN and try again."; return; }
-  USER = { code: c }; localStorage.setItem("ecgainz.user", JSON.stringify(USER)); $("sip").value = ""; m.textContent = ""; loadState(c); W = null; RV = null; home(); };
-$("so").onclick = () => { USER = null; localStorage.removeItem("ecgainz.user"); S = fresh(); W = null; RV = null; home(); };
-if (USER) loadState(USER.code);
-setSound(); home();
+/* ---------- start ---------- */
+loadState(); setSound();
+dbAll().then(all => { for (const p of all || []) PACKS[p.id] = p; }).catch(e => console.error(e)).finally(() => {
+  rebuild(); show("workout");
+  document.body.dataset.ready = "1";
+});
 }
 </script>
 </body>

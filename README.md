@@ -1,9 +1,23 @@
 # ECGainz
 
-ECG interpretation practice for medical officers. Pilot v0.5.
+ECG interpretation practice: read an ECG blind, enter your findings, choose the next step, and get scored against a tiered answer key. Cases come back on spaced repetition.
 
 Open the app: https://elijahsintern-dotcom.github.io/ecgainz/
 
-Sign in with the code and PIN you were given. Your progress is saved on your device. At the end of the pilot, go to Review and tap "Export my results", then send the file to Elijah.
+## Packs
 
-ECGs: PTB-XL v1.0.3 (Wagner et al., Sci Data 2020), CC BY 4.0. Machine measurements: PTB-XL+ (Strodthoff et al., Sci Data 2023), CC BY 4.0. Typeface: Archivo, SIL Open Font License.
+The app comes with no cases. Cases come from **packs**: `.ecgpack` files you import on the Packs tab. A pack holds a set of cases from one source, with its answer keys, licence and attribution. Imported packs and your progress stay in that browser on that device; nothing is uploaded.
+
+Pack files never go in this repo or on the Pages site (see `docs/adr/0001`). Keep them in a folder outside the git clone.
+
+- Format: a zip holding `pack.json` plus `signals/*.json` or `images/*`. `pack.js` reads, writes and checks it.
+- Building the PTB-XL starter pack from the v0.5 case data: `node tools/build-ptbxl-pack.js <old data.js> <output.ecgpack>`.
+
+## Words and decisions
+
+- `CONTEXT.md`: the glossary (pack, case, override, reconcile, ...).
+- `docs/adr/`: the decisions behind the design.
+
+## Credits
+
+Findings list adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (J Am Coll Cardiol 2007;49:1128-35) with ECGainz extensions. Zip handling: fflate (MIT). Typeface: Archivo, SIL Open Font License. Each pack carries its own sources and licence.

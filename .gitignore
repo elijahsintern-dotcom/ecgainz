@@ -10,3 +10,6 @@ _to_delete/
 node_modules/
 test-results/
 playwright-report/
+
+# Pack files never go in the repo (docs/adr/0001)
+*.ecgpack
