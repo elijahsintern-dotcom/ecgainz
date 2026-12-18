@@ -308,7 +308,7 @@ test("key edits: save, use in feedback, refuse a broken key, and go back to the 
   const errors = await open(page);
   await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
   await tab(page, "keys");
-  await expect(page.locator(".kcase h3")).toContainText("Ventricular tachycardia (t 1)");
+  await expect(page.locator("#kt-title")).toHaveValue(/Ventricular tachycardia \(t 1\)/);
   // A key with no findings is refused.
   await page.locator("button[data-del='0']").click();
   await page.locator("#ksave").click();
@@ -317,7 +317,7 @@ test("key edits: save, use in feedback, refuse a broken key, and go back to the 
   await page.locator("select[data-tier='0']").selectOption("I");
   await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter");
   await page.locator("#ksave").click();
-  await expect(page.locator("#kmsg")).toContainText("Saved. Your workouts now use your key");
+  await expect(page.locator("#kmsg")).toContainText("Saved. Your workouts now use your version of this case");
   await expect(page.locator(".klist")).toContainText("edited");
   // The workout scores with the edited key, and links back to the editor.
   await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
@@ -326,7 +326,7 @@ test("key edits: save, use in feedback, refuse a broken key, and go back to the 
   await page.locator("#edk").click();
   await expect(page.locator("#v-keys")).toBeVisible();
   await page.locator("#krev").click();
-  await expect(page.locator("#kmsg")).toContainText("Back to the pack's key");
+  await expect(page.locator("#kmsg")).toContainText("Back to the pack's version");
   await expect(page.locator(".klist")).not.toContainText("edited");
   // Edits survive a reload.
   await page.locator("select[data-tier='0']").selectOption("M");
@@ -350,15 +350,15 @@ test("a pack update that changes an edited key flags it for review; keep mine or
   expect(await importPack(page, v2)).toContain("2 cases you edited changed in the pack");
   await expect(page.locator(".pked")).toContainText("2 to review");
   await page.locator("button[data-keys]").click();
-  await expect(page.locator(".kclash")).toContainText("The pack changed this key");
+  await expect(page.locator(".kclash")).toContainText("The pack changed this case");
   await page.locator("#kkeep").click();
   await expect(page.locator("#kmsg")).toContainText("Kept your edit");
   await expect(page.locator(".kclash")).toHaveCount(0);
   await page.locator(".klist button", { hasText: "review" }).click();
   await page.locator("#ktake").click();
-  await expect(page.locator("#kmsg")).toContainText("Now using the pack's new key");
+  await expect(page.locator("#kmsg")).toContainText("Now using the pack's new version");
   await tab(page, "packs");
-  await expect(page.locator(".pked")).toContainText("1 edited key");
+  await expect(page.locator(".pked")).toContainText("1 edited case");
   await expect(page.locator(".pked")).not.toContainText("to review");
   expect(errors).toEqual([]);
 });
@@ -381,7 +381,7 @@ test("export with edits: a new version updates this device; a new pack based on 
   expect(fork.pack.id).not.toBe("test-pack"); expect(fork.pack.basedOn.id).toBe("test-pack");
   expect(fork.pack.cases[0].key[0].tier).toBe("I");
   expect(fork.pack.cases[0].status).toMatchObject({ state: "draft", draftedBy: "Tester" });
-  await expect(page.locator(".pked")).toContainText("1 edited key");
+  await expect(page.locator(".pked")).toContainText("1 edited case");
   // New version: this device moves to v2 and keeps no separate edits.
   await page.locator("button[data-xp]").click();
   await expect(page.locator("#xpa")).toHaveValue("Tester");
@@ -395,10 +395,10 @@ test("export with edits: a new version updates this device; a new pack based on 
 });
 
 // Draws a box on the page being cut up, from (x0, y0) to (x1, y1) as fractions of the page.
-async function drawBox(page, x0, y0, x1, y1) {
-  await expect(page.locator("#mkimg")).toBeVisible();
-  await page.locator("#mkpage").evaluate(e => e.scrollIntoView({ block: "center" }));
-  const b = await page.locator("#mkimg").boundingBox();
+async function drawBox(page, x0, y0, x1, y1, px = "mk") {
+  await expect(page.locator(`#${px}img`)).toBeVisible();
+  await page.locator(`#${px}page`).evaluate(e => e.scrollIntoView({ block: "center" }));
+  const b = await page.locator(`#${px}img`).boundingBox();
   await page.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await page.mouse.down();
   await page.mouse.move(b.x + b.width * (x0 + x1) / 2, b.y + b.height * (y0 + y1) / 2);
   await page.mouse.move(b.x + b.width * x1, b.y + b.height * y1); await page.mouse.up();
@@ -490,5 +490,129 @@ test("make a pack: cut cases from a picture and a PDF, write keys, save the pack
   await page.locator("#go").click();
   await expect(page.locator(".casehead")).toBeVisible();
   await expect(page.locator(".ecgcard img").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("edit a whole case: title, stem, kind and next-step questions, used in workouts and exports", async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "keys");
+  await expect(page.locator("nav.tabs button[data-v=keys]")).toHaveText("Cases");
+  await page.locator("#kt-title").fill("Fast broad VT"); await page.locator("#kt-stem").fill("A new stem about palpitations.");
+  // Change the existing question's wording and options, then add a second question.
+  const n0 = await page.locator("fieldset.kq").count();
+  await page.locator("#kaddq").click();
+  await expect(page.locator("fieldset.kq")).toHaveCount(n0 + 1);
+  const q = page.locator("fieldset.kq").last();
+  await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Not saved"); // empty question refused
+  await q.locator("input[data-q]").fill("Which drug first?");
+  await q.locator("input[data-opt]").nth(0).fill("Amiodarone"); await q.locator("input[data-opt]").nth(1).fill("Verapamil");
+  await q.locator("button[data-addopt]").click();
+  await page.locator("fieldset.kq").last().locator("input[data-opt]").nth(2).fill("Adenosine");
+  await page.locator("fieldset.kq").last().locator("input[data-uns]").nth(1).check();
+  await page.locator("fieldset.kq").last().locator("textarea[data-ex]").fill("Verapamil can kill in VT.");
+  await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Saved");
+  await expect(page.locator(".klist")).toContainText("Fast broad VT");
+  // The workout shows the new stem and asks the new question.
+  await tab(page, "workout"); await page.locator("#go").click();
+  await expect(page.locator(".stem")).toHaveText("A new stem about palpitations.");
+  await page.locator("#cf").click();
+  await expect(page.locator("#stage")).toContainText("Which drug first?");
+  await expect(page.locator("#stage")).toContainText("Adenosine");
+  expect(errors).toEqual([]);
+  if (isPhone(testInfo)) return;
+  // A fork carries the whole edited case.
+  await tab(page, "packs"); await page.locator("button[data-xp]").click(); await page.locator("input[name=xpm][value=fork]").check();
+  const [f] = await Promise.all([page.waitForEvent("download"), page.locator("#xpgo").click()]);
+  const c = readPack(await f.path()).pack.cases[0];
+  expect(c.title).toBe("Fast broad VT"); expect(c.stem).toBe("A new stem about palpitations.");
+  expect(c.decisions.at(-1)).toMatchObject({ q: "Which drug first?", options: ["Amiodarone", "Verapamil", "Adenosine"], answer: 0, unsafe: [1] });
+});
+
+test("personal notes: written after answering, kept on reload, shown in Review, left out of exports", async ({ page }, testInfo) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await page.locator("#pn").fill("I keep missing the axis here.");
+  await expect(page.locator("#pnm")).toHaveText("Saved.");
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+  await tab(page, "review");
+  await page.locator("#v-review ol.hist .hrow").first().click();
+  await page.locator("#v-review ol.sess details summary").first().click();
+  await expect(page.locator(".pnr")).toContainText("I keep missing the axis here.");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ecgainz.v1")).pnotes)).toEqual({ "test-pack/ta1": "I keep missing the axis here." });
+  expect(errors).toEqual([]);
+  if (isPhone(testInfo)) return;
+  await tab(page, "packs"); await page.locator("button[data-xp]").click(); await page.locator("input[name=xpm][value=fork]").check();
+  const [f] = await Promise.all([page.waitForEvent("download"), page.locator("#xpgo").click()]);
+  expect(require("fs").readFileSync(await f.path()).includes(Buffer.from("keep missing the axis"))).toBe(false);
+});
+
+test("replace a scan case's ECG and answer page, edit the answer text, then go back to the pack's", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Box drawing is tested on desktop");
+  const { png, pdf } = require("./scans");
+  const errors = await open(page);
+  const img = png(300, 200);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0, cases: cs => cs.map(c => ({ ...c, media: { type: "image", bytes: img, mime: "image/png" }, source: { label: "ECG 1", report: "Book answer." } })) }));
+  await tab(page, "keys");
+  await expect(page.locator("#kt-report")).toHaveValue("Book answer.");
+  await page.locator("#kt-report").fill("My own answer text.");
+  await page.locator("#ksave").click(); await expect(page.locator("#kmsg")).toContainText("Saved");
+  await page.locator("#kpic").click();
+  await page.locator("#kcf").setInputFiles({ name: "book.pdf", mimeType: "application/pdf", buffer: pdf() });
+  await drawBox(page, 0.1, 0.3, 0.9, 0.7, "kc"); await page.locator("#kcuse").click();
+  await expect(page.locator("#kmsg")).toContainText("New ECG picture saved");
+  await page.locator("#kpic").click();
+  await page.locator("#kcf").setInputFiles({ name: "scan.png", mimeType: "image/png", buffer: png() });
+  await drawBox(page, 0.1, 0.1, 0.6, 0.6, "kc"); await page.locator("#kcans").click();
+  await expect(page.locator("#kmsg")).toContainText("New answer page saved");
+  await expect(page.locator(".kpics img")).toHaveCount(1);
+  // Survives a reload, and the workout uses the new picture and text.
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await expect(page.locator(".anst")).toContainText("My own answer text.");
+  await expect(page.locator("#ansB")).toBeVisible();
+  const shown = await page.locator(".ecgcard img").first().evaluate(i => new Promise(r => { const t = new Image(); t.onload = () => r([t.naturalWidth, t.naturalHeight]); t.src = i.src; }));
+  expect(shown).not.toEqual([300, 200]);
+  // An export carries the new pictures.
+  await tab(page, "packs"); await page.locator("button[data-xp]").click(); await page.locator("input[name=xpm][value=fork]").check();
+  const [f] = await Promise.all([page.waitForEvent("download"), page.locator("#xpgo").click()]);
+  const c = readPack(await f.path()).pack.cases[0];
+  expect(c.media.mime).toBe("image/jpeg"); expect(c.answerImage.mime).toBe("image/jpeg"); expect(c.source.report).toBe("My own answer text.");
+  // Back to the pack's version drops pictures and text together.
+  await tab(page, "keys"); await page.locator("#krev").click();
+  await expect(page.locator("#kt-report")).toHaveValue("Book answer.");
+  await expect(page.locator(".kpics img")).toHaveCount(0);
+  expect(await page.evaluate(() => new Promise(r => { const q = indexedDB.open("ecgainz"); q.onsuccess = () => { const g = q.result.transaction("media").objectStore("media").count(); g.onsuccess = () => r(g.result); }; }))).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("clear data: progress only, packs only, or everything", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "keys"); await page.locator("select[data-tier='0']").selectOption("I"); await page.locator("#ksave").click();
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page); await page.locator("#pn").fill("Note to self.");
+  const st = () => page.evaluate(() => JSON.parse(localStorage.getItem("ecgainz.v1")));
+  await tab(page, "packs");
+  await page.locator("button[data-clr=progress]").click();
+  await expect(page.locator("#clc")).toContainText("Your packs, edited cases, personal notes and settings stay");
+  await page.locator("#clno").click(); expect((await st()).sessions.length).toBe(1);
+  await page.locator("button[data-clr=progress]").click(); await page.locator("#clyes").click();
+  await expect(page.locator("#clm")).toContainText("Your progress was cleared");
+  let s = await st(); expect(s.sessions).toEqual([]); expect(s.cards).toEqual({}); expect(Object.keys(s.overrides)).toEqual(["test-pack/ta1"]); expect(s.pnotes["test-pack/ta1"]).toBe("Note to self.");
+  await expect(page.locator(".pk")).toHaveCount(1);
+  // Packs only: history and edits stay, and the edit is back when the pack is.
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await tab(page, "packs"); await page.locator("button[data-clr=packs]").click(); await page.locator("#clyes").click();
+  await expect(page.locator(".pk")).toHaveCount(0);
+  s = await st(); expect(s.sessions.length).toBe(1); expect(Object.keys(s.overrides)).toEqual(["test-pack/ta1"]);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await expect(page.locator(".pked")).toContainText("1 edited case");
+  // Everything.
+  await page.locator("button[data-clr=all]").click(); await page.locator("#clyes").click();
+  await expect(page.locator(".pk")).toHaveCount(0);
+  s = await st(); expect(s.sessions).toEqual([]); expect(s.overrides).toEqual({}); expect(s.pnotes).toEqual({});
   expect(errors).toEqual([]);
 });
