@@ -51,6 +51,10 @@ _Avoid_: card, rep, question, item
 **Media**:
 How a **Case's** ECG is shown. Either a **Signal** (waveform data drawn by the app, e.g. PTB-XL) or an **Image** (a scan or photo, e.g. a book page). Both are first-class.
 
+**Scale**:
+How big one large square (5 mm) is in an **Image** case's picture, with its paper speed and gain. The app may suggest it, but only the user confirms it. It belongs to that exact picture and is kept like a setting: in a **Backup**, never in an **Export**.
+_Avoid_: calibration
+
 **Answer key**:
 The accepted interpretation of a **Case**: its **Findings** with a **Tier** each, an optional next-step question, and a teaching point.
 _Avoid_: key, solution, answer (when meaning the whole key)
@@ -84,7 +88,7 @@ A **Workout** the user points at one topic, at weak areas or at failed cases, in
 _Avoid_: drill, custom session
 
 **Early attempt**:
-An attempt on a **Case** before it is due. A clean one leaves the schedule alone, since the user may only be remembering the answer; a miss brings the Case back sooner.
+An attempt on a **Case** before it is due. It counts in **Learner history** but never changes the schedule, whatever the result.
 
 **Personal note**:
 A user's private note on one **Case**, written after answering and shown each time the Case comes back. Part of a **Backup**; never part of an **Export**.

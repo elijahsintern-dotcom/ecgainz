@@ -21,13 +21,17 @@ On the **Cases** tab you can change any part of a case: title, stem, kind, findi
 
 On the Packs tab, **Make a pack** starts a pack of your own. Open scans, photos or a PDF, drag a box round each ECG (and, if you like, round the answer page), type the key findings and an optional next-step question, and save the case. Your pack lives in that browser until you press **Save pack file**, which writes a `.ecgpack` you can keep or share. Changing a case after saving moves the pack on to its next version, so anyone with the old file gets it as an update. PDFs are opened with pdf.js, in the browser; nothing is uploaded.
 
+## Calipers
+
+**Calipers**, under each ECG, measures an interval (with its rate) or a height. ECGs drawn from signals are already to scale. For a scan, `grid.js` looks for one large square and the app asks you to confirm or correct it before measuring. The scale is kept with your settings for that picture, goes into backups, and is not put in packs you export.
+
 ## Personal notes
 
 After answering a case you can write your own notes on it. They come back each time you see that case and in Review, go into your backups, and never go into a pack you export.
 
 ## Choosing what to practise
 
-Below today's workout you can start one on your weak areas (the topics Review names), on failed cases (a critical miss last time), or on one topic. A topic includes every case scored on it, not only cases mainly about it. A case you get right before it's due keeps its date, in any workout; missing it brings it back sooner. A workout you stop, or lose to a reload, can be carried on the same day. The rules are in `practice.js`.
+Below today's workout you can start one on your weak areas (the topics Review names), on failed cases (a critical miss last time), or on one topic. A topic includes every case scored on it, not only cases mainly about it. Practising a case before it's due never changes its date, whatever the result, in any workout. A workout you stop, or lose to a reload, can be carried on the same day. The rules are in `practice.js`.
 
 ## Review and results
 

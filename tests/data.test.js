@@ -372,12 +372,10 @@ test("schedule: a case that's due moves on as before: 1, 3, 7, 21, 60 days; part
   assert.deepEqual(PR.next(tried(0, 5, "fail"), "pass", 5, true), { box: 1, due: 6 }, "a miss put right the same day comes back tomorrow, no later");
 });
 
-test("schedule: practising before a case is due never pushes it further away, however often", () => {
+test("schedule: practising before a case is due never moves it, whatever the result, however often", () => {
   for (let box = 0; box <= 5; box++) for (let wait = 1; wait <= 60; wait++) for (const v of ["pass", "part", "fail"]) {
     const cd = tried(box, 10 + wait), n = PR.next(cd, v, 10, true);
-    assert.ok(n.due <= cd.due && n.box <= Math.max(cd.box, 1), `${v} box ${box} wait ${wait}`);
-    if (v === "pass") assert.deepEqual(n, { box, due: cd.due });
-    if (v === "fail") assert.equal(n.due, 10);
+    assert.deepEqual(n, { box, due: cd.due }, `${v} box ${box} wait ${wait}`);
   }
   let cd = { box: 0, due: null, hist: [] }; // ten clean tries on the first day still come back tomorrow
   for (let k = 0; k < 10; k++) cd = { ...PR.next(cd, "pass", 0, k > 0), hist: [{ verdict: "pass", day: 0 }] };

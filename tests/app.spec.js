@@ -851,7 +851,7 @@ test("choose what to practise: weak areas match Review, failed cases are the one
   expect(errors).toEqual([]);
 });
 
-test("practising a case before it's due: clean leaves its date alone, a miss brings it back today", async ({ page }) => {
+test("practising a case before it's due: its date never moves, and a miss shows under failed cases", async ({ page }) => {
   const errors = await open(page);
   await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
   const uid = "test-pack/ta1", cd = async () => { const { box, due } = (await state(page)).cards[uid]; return [box, due]; };
@@ -863,7 +863,7 @@ test("practising a case before it's due: clean leaves its date alone, a miss bri
   };
   await once(true); expect(await cd()).toEqual([3, 15]);
   await once(true); expect(await cd()).toEqual([3, 15]);
-  await once(false); expect(await cd()).toEqual([0, 10]);
+  await once(false); expect(await cd()).toEqual([3, 15]);
   await expect(page.locator("#pkfaild")).toContainText("1 case with a critical miss last time");
   expect(errors).toEqual([]);
 });

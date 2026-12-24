@@ -9,12 +9,11 @@
   const early = (cd, day) => tried(cd) && cd.due != null && cd.due > day;               // tried before, and not due yet
 
   // A case's box and due day after an attempt. cd: the case's schedule as it was before the attempt.
-  // Clean before it's due: nothing moves. You may only be remembering the answer you just saw, so it can't earn a longer gap.
-  // A miss counts whenever it happens, and only ever brings the case back sooner.
+  // Before it's due, nothing moves, whatever the result: it's extra practice, not the case's scheduled turn.
   function next(cd, verdict, day, wasTried) {
+    if (wasTried && cd.due != null && cd.due > day) return { box: cd.box, due: cd.due };
     if (verdict === "fail") return { box: 0, due: day };
     if (verdict === "part") return { box: 1, due: day + 1 };
-    if (wasTried && cd.due != null && cd.due > day) return { box: cd.box, due: cd.due };
     const box = Math.min(INTERVALS.length - 1, cd.box + 1);
     return { box, due: day + INTERVALS[box] };
   }
