@@ -705,6 +705,45 @@ test("restoring a newer backup of a pack you're still making adds the cases this
   expect(errors).toEqual([]);
 });
 
+test("make a pack: a page or crop that finishes while you type doesn't disturb the form, and Save works once", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Making packs is tested on desktop");
+  const { png } = require("./scans"), errors = await open(page);
+  // Slow crops down, as a big scan would on a slow laptop.
+  await page.evaluate(() => { const f = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { setTimeout(() => f.call(this, cb, ...a), 400); }; });
+  await tab(page, "packs"); await page.locator("#npnew").click(); await page.locator("#np-title").fill("Slow"); await page.locator("#np-author").fill("T"); await page.locator("#npgo").click();
+  await page.locator("#mkf").setInputFiles([{ name: "scan.png", mimeType: "image/png", buffer: png() }]);
+  await expect(page.locator("#mkimg")).toBeVisible();
+  await drawBox(page, 0.1, 0.1, 0.9, 0.8); await page.locator("#mkuse").click();
+  await page.locator(".mkform summary").click(); await page.locator("#mk-label").click();
+  await page.keyboard.type("ECG number seven", { delay: 60 });
+  await expect(page.locator(".mkthumbs figure")).toHaveCount(1);
+  await expect(page.locator("#mk-label")).toHaveValue("ECG number seven"); await expect(page.locator("#mk-label")).toBeFocused();
+  await expect(page.locator("#mk-q")).toBeVisible();
+  await page.locator("#mk-title").fill("VT"); await page.locator("#mk-stem").fill("Palpitations."); await page.locator("#mk-find").fill("VT"); await page.locator("#mk-find").press("Enter");
+  await page.evaluate(() => { const b = document.getElementById("mksave"); b.click(); b.click(); }); // an impatient double click
+  await expect(page.locator("#mkmsg")).toContainText("Saved ECG number seven. 1 case in Slow");
+  // If the browser can't store the case, say so and keep the form.
+  await drawBox(page, 0.1, 0.1, 0.9, 0.8); await page.locator("#mkuse").click(); await expect(page.locator(".mkthumbs figure")).toHaveCount(1);
+  await page.locator("#mk-title").fill("Second"); await page.locator("#mk-stem").fill("Collapse."); await page.locator("#mk-find").fill("VF"); await page.locator("#mk-find").press("Enter");
+  await page.evaluate(() => { window.put0 = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { const r = window.put0.apply(this, a); this.transaction.abort(); return r; }; });
+  await page.locator("#mksave").click();
+  await expect(page.locator("#mkmsg")).toContainText("couldn't store this case"); await expect(page.locator("#mk-title")).toHaveValue("Second");
+  await page.evaluate(() => { IDBObjectStore.prototype.put = window.put0; }); await page.locator("#mksave").click();
+  await expect(page.locator("#mkmsg")).toContainText("2 cases in Slow");
+  expect(errors).toEqual([]);
+});
+
+test("several findings typed in one line are added together", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  await page.locator("#fi").fill("sinus rhythm, LBBB + AF"); await page.locator("#fi").press("Enter");
+  await expect(page.locator("#chips li")).toHaveCount(3); await expect(page.locator("#fm")).toContainText("Left bundle-branch block, Atrial fibrillation");
+  await page.locator("#fi").fill("RBBB, blah"); await page.locator("#fi").press("Enter");
+  await expect(page.locator("#fm")).toContainText('"blah" wasn\'t recognised'); await expect(page.locator("#chips li")).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
 // Reads a CSV file back into rows of cells (quotes, doubled quotes, commas and line breaks).
 function readCsv(text) {
   const rows = [[""]]; let q = false;

@@ -236,6 +236,21 @@
     const r = decide(ids, best ? "fuzzy" : "tokenset", idx, input); r.cost = best; return r;
   }
 
+  // Several findings in one line: "RBBB, LAFB and first degree AV block". Returns { ids } or { hint }, or null if it isn't a list.
+  // Every part must be a finding by itself, so nothing is guessed and nothing is dropped. One finding that fills
+  // the whole line wins ("flutter with 2:1 block" is flutter), except that both halves of a bifascicular block count too.
+  function matchList(idx, input) {
+    const whole = match(idx, input), one = whole.status === "ACCEPT" ? whole.id : null;
+    if (one && one !== "X16" && one !== "M20") return null;
+    const parts = String(input).split(/[,;+&\n]|\s\/\s|\b(?:and|with|plus)\b/i).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) return null;
+    if (words(input).some(t => NEGATED.has(t))) return null;
+    const ms = parts.map(s => match(idx, s)), bad = ms.findIndex(m => m.status !== "ACCEPT"), ids = [...new Set(ms.map(m => m.id))];
+    if (one) return bad < 0 && (one === "X16" || ids.includes("M1")) ? { ids: [...new Set([...ids, one])] } : null;
+    if (bad < 0) return { ids };
+    return ms.some(m => m.status === "ACCEPT") ? { hint: `Nothing added: "${parts[bad]}" wasn't recognised. ${ms[bad].hint || "Check the spelling, or enter the findings one at a time."}` } : null;
+  }
+
   // Suggestions: word-prefix search over statements and aliases. Score -1 = exact term, 0 = statement starts with
   // the text, 1 = an alias starts with it, 2 = a later word of the statement, 3 = a later word of an alias.
   function flat(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9:]+/g, " ").trim(); }
@@ -257,6 +272,6 @@
     return best.sort((a, b) => a.sc - b.sc || a.len - b.len).slice(0, n);
   }
 
-  const api = { normalise, build, match, suggest, dl, version: "2.1" };
+  const api = { normalise, build, match, matchList, suggest, dl, version: "2.1" };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ECGMatcher = api;
 })(typeof window !== "undefined" ? window : globalThis);
