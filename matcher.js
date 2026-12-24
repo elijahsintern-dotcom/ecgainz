@@ -83,7 +83,7 @@
     x = x.replace(/[^a-z0-9]+/g, " ");
     x = x.replace(/aem/g, "em").replace(/isation/g, "ization").replace(/artefact/g, "artifact")
          .replace(/oesoph/g, "esoph").replace(/arrythmia/g, "arrhythmia").replace(/\bekg\b/g, "ecg");
-    x = x.replace(/\b(antero|infero) (lateral|septal|posterior)\b/g, "$1$2").replace(/\b([lr]) bbb\b/g, "$1bbb")
+    x = x.replace(/\b(antero|infero|postero) (lateral|septal|posterior)\b/g, "$1$2").replace(/\bbi atrial\b/g, "biatrial").replace(/\b([lr]) bbb\b/g, "$1bbb")
          .replace(/\bin leads? /g, "").replace(/\b((?:infero|antero)?(?:anterior|inferior|lateral|septal)) leads?\b/g, "$1");
     return x.split(" ").filter(Boolean).map(t => ORD[t] || t).map(depl).filter(t => !STOP.has(t));
   }
@@ -236,19 +236,52 @@
     const r = decide(ids, best ? "fuzzy" : "tokenset", idx, input); r.cost = best; return r;
   }
 
-  // Several findings in one line: "RBBB, LAFB and first degree AV block". Returns { ids } or { hint }, or null if it isn't a list.
-  // Every part must be a finding by itself, so nothing is guessed and nothing is dropped. One finding that fills
-  // the whole line wins ("flutter with 2:1 block" is flutter), except that both halves of a bifascicular block count too.
+  // One word that names two or three findings: "old anterolateral MI" is an old anterior and an old lateral MI.
+  // Only used when the text isn't a finding by itself, and only if every reading of it is one.
+  const JOINED = { anterolateral: ["anterior", "lateral"], inferolateral: ["inferior", "lateral"], inferoposterior: ["inferior", "posterior"], posterolateral: ["posterior", "lateral"],
+    inferoposterolateral: ["inferior", "posterior", "lateral"], anteroinferior: ["anterior", "inferior"], biatrial: ["left atrial", "right atrial"] };
+  function readOne(idx, text) {
+    const m = match(idx, text);
+    if (m.status === "ACCEPT") return { ids: [m.id] };
+    const toks = normalise(text), names = Object.keys(JOINED);
+    for (const [i, t] of toks.entries()) {
+      const name = names.find(n => n === t) || (t.length > 7 && names.find(n => dl(t, n) < 2));
+      if (!name) continue;
+      const ms = JOINED[name].map(w => match(idx, [...toks.slice(0, i), w, ...toks.slice(i + 1)].join(" ")));
+      if (ms.every(x => x.status === "ACCEPT")) return { ids: ms.map(x => x.id) };
+    }
+    return { hint: m.hint };
+  }
+  // "Old anterior and lateral MI": the first is an old one too, and both are infarcts. A part that is only a territory
+  // takes the infarct from the part it leads up to, and "old" or "acute" carries on until another is given.
+  const AGE = new Set(["acute", "old", "previou", "prior"]), PLACE = new Set([...TERRITORY, ...Object.keys(JOINED), "extensive"].filter(w => !w.startsWith("av")));
+  function shareWords(parts) {
+    const toks = parts.map(normalise), out = [...parts], bare = p => p.some(t => PLACE.has(t)) && p.every(t => PLACE.has(t) || AGE.has(t));
+    for (let i = 0; i < parts.length; i++) {
+      let end = i; while (end < parts.length && bare(toks[end])) end++;
+      if (end === i || end === parts.length) continue;
+      const tail = toks[end].filter(t => !PLACE.has(t) && !AGE.has(t));
+      if (!["mi", "omi", "st elevation mi"].includes(tail.join(" ")) || !toks[end].some(t => PLACE.has(t))) { i = end; continue; }
+      let age = [];
+      for (let k = i; k <= end; k++) { const own = toks[k].filter(t => AGE.has(t)); if (own.length) age = own; out[k] = [...age, ...toks[k].filter(t => PLACE.has(t)), ...tail].join(" "); }
+      i = end;
+    }
+    return out;
+  }
+
+  // Several findings in one line: "RBBB, LAFB and first degree AV block". Returns { ids } or { hint }, or null if it is one finding or none.
+  // Every part must be a finding by itself, so nothing is guessed and nothing is dropped. One finding that fills the whole
+  // line wins ("flutter with 2:1 block" is flutter), except that "RBBB with LAFB" is entered as its two halves, which say more
+  // than bifascicular block does. Scoring puts the halves together again (combos.js).
   function matchList(idx, input) {
     const whole = match(idx, input), one = whole.status === "ACCEPT" ? whole.id : null;
-    if (one && one !== "X16" && one !== "M20") return null;
+    if ((one && one !== "X16" && one !== "M20") || words(input).some(t => NEGATED.has(t))) return null;
     const parts = String(input).split(/[,;+&\n]|\s\/\s|\b(?:and|with|plus)\b/i).map(s => s.trim()).filter(Boolean);
-    if (parts.length < 2) return null;
-    if (words(input).some(t => NEGATED.has(t))) return null;
-    const ms = parts.map(s => match(idx, s)), bad = ms.findIndex(m => m.status !== "ACCEPT"), ids = [...new Set(ms.map(m => m.id))];
-    if (one) return bad < 0 && (one === "X16" || ids.includes("M1")) ? { ids: [...new Set([...ids, one])] } : null;
+    if (parts.length < 2) { const r = one ? { ids: [] } : readOne(idx, input); return r.ids && r.ids.length > 1 ? r : null; }
+    const rs = shareWords(parts).map(s => readOne(idx, s)), bad = rs.findIndex(r => !r.ids), ids = [...new Set(rs.flatMap(r => r.ids || []))];
+    if (one) return bad < 0 && (one === "X16" || ids.includes("M1")) ? { ids } : null;
     if (bad < 0) return { ids };
-    return ms.some(m => m.status === "ACCEPT") ? { hint: `Nothing added: "${parts[bad]}" wasn't recognised. ${ms[bad].hint || "Check the spelling, or enter the findings one at a time."}` } : null;
+    return ids.length ? { hint: `Nothing added: "${parts[bad]}" wasn't recognised. ${rs[bad].hint || "Check the spelling, or enter the findings one at a time."}` } : null;
   }
 
   // Suggestions: word-prefix search over statements and aliases. Score -1 = exact term, 0 = statement starts with
