@@ -25,6 +25,12 @@ On the Packs tab, **Make a pack** starts a pack of your own. Open scans, photos 
 
 After answering a case you can write your own notes on it. They come back each time you see that case and in Review, go into your backups, and never go into a pack you export.
 
+## Review and results
+
+Review compares your latest tries (up to 10) with the same number before them, for all cases, for cases you were seeing for the first time, by topic (weakest first) and by pack. It gives no score under 5 tries and no comparison under 10, and says "improving" or "slipping" only when the change is clearly bigger than the scatter in your scores.
+
+**Export results** on the Review tab saves a CSV with one row per case attempt: date, score, missed findings, next-step choice and more. It holds case titles and next-step wording from your packs, never your personal notes. Attempts made before this feature are filled in only when the case is unchanged; otherwise the cells say "Not recorded". The numbers and the file come from `results.js`.
+
 ## Clearing data
 
 At the bottom of the Packs tab you can clear your progress only, your packs only (history and edits stay for when you import them again), or everything. Each asks first and offers a backup.

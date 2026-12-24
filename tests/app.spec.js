@@ -704,3 +704,88 @@ test("restoring a newer backup of a pack you're still making adds the cases this
   await expect(page.locator(".pk")).toContainText("3 cases");
   expect(errors).toEqual([]);
 });
+
+// Reads a CSV file back into rows of cells (quotes, doubled quotes, commas and line breaks).
+function readCsv(text) {
+  const rows = [[""]]; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows[rows.length - 1];
+    if (q) { if (c === '"' && text[i + 1] === '"') { row[row.length - 1] += '"'; i++; } else if (c === '"') q = false; else row[row.length - 1] += c; }
+    else if (c === '"') q = true; else if (c === ",") row.push(""); else if (c === "\n") rows.push([""]); else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return rows.filter(r => r.length > 1);
+}
+async function exportCsv(page, testInfo) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#rvx").click()]);
+  expect(dl.suggestedFilename()).toMatch(/^ECGainz[ _]results[ _]\d{4}-\d\d-\d\d\.csv$/);
+  const file = testInfo.outputPath("r.csv"); await dl.saveAs(file);
+  const text = require("fs").readFileSync(file, "utf8"); expect(text.charCodeAt(0)).toBe(0xfeff);
+  const [head, ...rows] = readCsv(text.slice(1));
+  return { text, rows: rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]]))) };
+}
+
+test("export results: one row per attempt with what was missed and chosen, no notes, no formulas", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Files download only on desktop (phones open the share sheet)");
+  const errors = await open(page);
+  await tab(page, "review"); await expect(page.locator("#rvx")).toHaveCount(0); // nothing to export yet
+  // Every title and first option tries to be a formula, as a pack from someone else might.
+  await importPack(page, makePack({ normal: 0, borderline: 0, cases: cs => cs.map(c => ({ ...c, title: "=1+1 " + c.title, decisions: c.decisions.map(d => ({ ...d, options: ["+Treat, now", ...d.options.slice(1)] })) })) }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  // First case: nothing entered, unsafe choice, a personal note. Second: the first option.
+  await page.locator("#cf").click(); await page.locator("#stage label.opt").nth(1).click(); await page.locator("#cd").click();
+  await page.locator("#pn").fill("PRIVATE NOTE"); await page.locator("#nx").click();
+  await doCase(page);
+  await tab(page, "review");
+  const one = await exportCsv(page, testInfo);
+  expect(one.rows).toHaveLength(2); expect(one.text).not.toContain("PRIVATE NOTE");
+  const [a, b] = one.rows;
+  expect(a["Case title"]).toMatch(/^'=1\+1 /); expect(a["Missed findings"]).toMatch(/ \(critical\)$/); expect(a["Findings entered"]).toBe("None");
+  expect(a["Next-step choice"]).toMatch(/^Discharge/); expect(a["Next-step result"]).toBe("Unsafe"); expect(a["Correct next step"]).toBe("'+Treat, now");
+  expect(a.Result).toBe("Critical miss"); expect(a["Score (%)"]).toBe("0"); expect(a.Record).toBe("Full");
+  expect(b["Next-step result"]).toBe("Correct"); expect(b["Score (%)"]).toBe("38"); // 6 of 16 points
+  await expect(page.locator("#rvxm")).toContainText("2 case attempts");
+
+  // Attempts saved before this feature: the same rows are worked out from the unchanged pack.
+  const strip = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("ecgainz.v1")); for (const c of Object.values(s.cards)) for (const h of c.hist) { delete h.rec; delete h.at; } localStorage.setItem("ecgainz.v1", JSON.stringify(s)); });
+  await strip(); await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1); await tab(page, "review");
+  const old = await exportCsv(page, testInfo);
+  expect(old.rows.map(r => r.Record)).toEqual(Array(2).fill("Full (worked out from the pack)"));
+  const same = r => ({ ...r, Record: "", Time: "" }); expect(old.rows.map(same)).toEqual(one.rows.map(same));
+  // With the pack gone, only what was saved is given.
+  await tab(page, "packs"); await page.locator("button[data-rm]").click(); await page.locator("button[data-rmyes]").click();
+  await tab(page, "review"); await expect(page.locator("#rvpacks")).toContainText("Pack no longer on this device");
+  const gone = (await exportCsv(page, testInfo)).rows[0];
+  expect(gone["Missed findings"]).toMatch(/\(critical\); others not recorded$/); expect(gone["Next-step choice"]).toBe("Not recorded"); expect(gone["Case title"]).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("Review stats: weak topics first, honest about small numbers, and topics for one pack", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ id: "pack-a", title: "Pack A", tag: "a" })); await importPack(page, makePack({ id: "pack-b", title: "Pack B", tag: "b" }));
+  // Made-up history. Pack A: 10 rhythm tries (5 failed, then 5 clean). Pack B: 5 AV conduction tries, all failed, and 2 normal ones, clean.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ecgainz.v1")); let i = 0;
+    const add = (uid, ok, topic) => { const h = { day: 0, verdict: ok ? "pass" : "fail", pct: ok ? 100 : 0, entered: [], answers: {}, secs: ++i, packVersion: 1, topics: { [topic]: [ok ? 10 : 0, 10] }, fails: [], over: [] };
+      (s.cards[uid] ??= { box: 0, due: 0, hist: [] }).hist.push(h); if (i % 5 === 1) s.sessions.push({ wk: s.sessions.length + 1, day: 0, at: Date.now(), planned: 5, results: [] });
+      s.sessions[s.sessions.length - 1].results.push({ uid, verdict: h.verdict, pct: h.pct, secs: h.secs, entered: [], answers: {}, due: 0 }); };
+    for (let k = 0; k < 10; k++) add("pack-a/aa1", k >= 5, "Rhythm");
+    for (let k = 0; k < 5; k++) add("pack-b/ba3", false, "AV conduction");
+    for (let k = 0; k < 2; k++) add("pack-b/bn1", true, "Normal and borderline");
+    localStorage.setItem("ecgainz.v1", JSON.stringify(s));
+  });
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1); await tab(page, "review");
+  const rows = page.locator("#rvtl .stats li");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("AV conduction"); await expect(rows.nth(0)).toContainText("0%"); await expect(rows.nth(0)).toContainText("Too early to compare: needs 10 tries · 5 tries, 1 case"); await expect(rows.nth(0)).toContainText("1 failed last time");
+  await expect(rows.nth(1)).toContainText("Rhythm"); await expect(rows.nth(1)).toContainText("100%"); await expect(rows.nth(1)).toContainText("Improving, was 0%"); await expect(rows.nth(1)).toContainText("last 5 of 10 tries, 1 case");
+  await expect(rows.nth(2)).toContainText("Too few tries to score"); await expect(rows.nth(2)).not.toContainText("%");
+  await expect(page.locator("#rvtl .weak")).toHaveText("Work on next: AV conduction (0%)");
+  // 17 tries: the last 8 (1 clean rhythm, 5 failed, 2 clean) against the 8 before (4 failed, 4 clean).
+  await expect(page.locator("#rvimp .kpi").nth(0)).toContainText("3/8 clean"); await expect(page.locator("#rvimp .kpi").nth(0)).toContainText("No clear change, was 4 of 8");
+  await expect(page.locator("#rvimp .kpi").nth(1)).toContainText("Too early to compare: needs 10 tries");
+  await expect(page.locator("#rvpacks li").nth(0)).toContainText("Improving, was 0 of 5"); await expect(page.locator("#rvpacks li").nth(1)).toContainText("2 of 10 cases tried, 1 clean last time");
+  await page.locator("#rvps").selectOption("pack-a");
+  await expect(rows).toHaveCount(1); await expect(rows).toContainText("Rhythm"); await expect(page.locator("#rvtl")).toContainText("Not tried yet: AV conduction, Normal and borderline");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
