@@ -239,6 +239,17 @@ test("matcher: terms that are right but too vague say what's missing", () => {
   assert.match(M.match(IDX, "inferior ST depression").hint, /on its own/);
 });
 
+test("matcher: several findings in one line are each read, or none are", () => {
+  const ids = t => M.matchList(IDX, t)?.ids?.slice().sort() || null;
+  assert.deepEqual(ids("sinus rhythm, LBBB"), ["M104", "M20"]);
+  assert.deepEqual(ids("AF with LBBB"), ["M104", "M50"]);
+  assert.deepEqual(ids("RBBB, LAFB and first degree AV block"), ["M101", "M106", "M82"]);
+  assert.deepEqual(ids("RBBB + LAFB"), ["M101", "M106", "X16"]);
+  assert.deepEqual(ids("normal ECG, sinus rhythm"), ["M1", "M20"]);
+  for (const t of ["LBBB", "flutter with 2:1 block", "LVH with strain", "AF with RVR", "ST elevation in II, III and aVF", "no AF, LBBB", "LBBB, no AF", "sinus rhythm without LBBB", "diffuse ST elevation with ST depression in aVR", "anterior and inferior STEMI"]) assert.equal(ids(t), null, t);
+  assert.match(M.matchList(IDX, "LBBB, blah").hint, /"blah" wasn't recognised/);
+});
+
 test("matcher: suggestions appear after two letters and are capped at six", () => {
   assert.ok(M.suggest(IDX, "st").length > 0);
   assert.ok(M.suggest(IDX, "st").length <= 6);
