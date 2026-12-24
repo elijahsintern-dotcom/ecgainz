@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ECGainz</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>try{if(localStorage.getItem("ecgainz.theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
 <meta name="claude:search" content="ECGainz is a proof-of-concept ECG training app. Learners do workouts of blinded 12-lead ECG cases, including normal and borderline ECGs: type findings (with suggestions), answer next-step questions, and get instant tiered feedback where critical misses and critical over-calls fail the case. Cases come from packs the user imports; a review tab tracks accuracy by topic and by pack.">
 <style>
@@ -405,6 +408,9 @@ td.st{white-space:nowrap;font-weight:500}
 .mkbox{position:absolute;border:2px solid var(--red);background:rgba(220,40,60,.12);pointer-events:none}
 .mkthumbs{display:flex;flex-wrap:wrap;gap:10px}.mkthumbs figure{margin:0;max-width:48%}.mkthumbs img{max-width:100%;max-height:180px;border:1px solid var(--line2);border-radius:6px;display:block}
 .chips select{border:0;background:transparent;color:var(--mute);font:inherit;font-size:13px}
+/* A new version is ready (offline.js) */
+#newv{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 24px);padding:10px 12px 10px 18px;border-radius:14px;background:var(--card);border:1px solid var(--line2);box-shadow:var(--pop);font-size:15px}
+#newv[hidden]{display:none}#newv button{flex:none}
 </style>
 </head>
 <body>
@@ -475,10 +481,12 @@ td.st{white-space:nowrap;font-weight:500}
    <h3 style="margin:18px 0 8px;font-size:19px">Packs</h3>
    <p class="small">A pack is a file (<code>.ecgpack</code>) holding a set of cases from one source, with its answers, licence and attribution. You import packs from files; the app itself comes with none, and nothing you import leaves this browser. Each pack's sources and licence are listed on the Packs tab. Every pack uses the same findings list, adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. Each case shows whether its answer is a draft or has been approved, and by whom. Your progress is stored only in this browser.</p>
   </div>
+  <div class="card" id="offl" style="grid-column:1/-1"></div>
  </div>
 </section>
 </main>
 
+<script src="offline.js"></script>
 <script src="fflate.min.js"></script>
 <script src="matcher.js"></script>
 <script src="findings.js"></script>
@@ -752,6 +760,7 @@ function renderWorkout() {
     if (!CASES.length || !inUse().length) {
       v.innerHTML = `<h2 class="h2">Today's workout</h2><div class="card start empty"><div class="meta"><div class="count">${CASES.length ? "All packs off" : "No packs yet"}</div>
         <p class="sub">${CASES.length ? "Every pack is switched off. Switch one on to get cases." : "Cases come from packs. Import a pack file (.ecgpack) to start."}</p>
+        ${!CASES.length && window.ECGainzStartsEmpty?.() ? `<p class="sub">Used ECGainz in Safari before? This app keeps its own packs and progress. Download a backup in Safari, then restore it here on the Packs tab.</p>` : ""}
         <button class="pri" id="gopk">${CASES.length ? "Go to Packs" : "Import a pack"}</button></div></div>`;
       $("gopk").onclick = () => show("packs");
       return;
@@ -1662,6 +1671,11 @@ function show(v) {
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; NP = null; CLR = null; CLMSG = null; } show(b.dataset.v); });
 
 /* ---------- start ---------- */
+// offline.js asks this before offering a new version: true while a reload would lose something.
+window.ECGainzBusy = () => {
+  const c = KY.draft && CBY.get(KY.draft.uid);
+  return !!((W && W.i < W.q.length) || !$("v-make").hidden || (MK && (MK.ecg || MK.ansImg)) || !$("v-keys").hidden || (c && keyHash(KY.draft) !== keyHash(KEYPARTS(c))) || (!$("v-packs").hidden && (NP || XP || BKPEND)));
+};
 loadState(); setSound();
 dbAll().then(async all => { for (const p of all || []) PACKS[p.id] = p; for (const m of (await dbDo("readonly", st => st.getAll(), "media")) || []) MEDIA.set(m.key, m); }).catch(e => console.error(e)).finally(() => {
   rebuild(); show("workout");
