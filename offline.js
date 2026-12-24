@@ -54,7 +54,8 @@ async function check() {
     if (r.active) ready = true;
   } catch (e) { if (!ready) failed = true; } // offline before the first copy, private window, or storage blocked
   card(); offer();
-  if (reg && navigator.onLine !== false) reg.update().catch(() => {});
+  // Not while the very first copy is being made: some browsers would make it twice and see the second as a new version.
+  if (reg && reg.active && navigator.onLine !== false) reg.update().catch(() => {});
 }
 
 /* ---------- the "Use it offline" card ---------- */

@@ -79,9 +79,9 @@ test("after one visit the app opens with no internet: import, a full workout, an
 });
 
 test("the first visit doesn't reload the page while the copy is being made", async ({ page }) => {
-  let loads = 0; page.on("load", () => loads++);
-  await open(page); await kept(page); await page.waitForTimeout(1500);
-  expect(loads).toBe(1);
+  await open(page); await page.evaluate(() => { window.samePage = true; });
+  await kept(page); await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.samePage)).toBe(true);
 });
 
 test("packs and progress are never put in the offline copy", async ({ page }) => {
@@ -165,7 +165,7 @@ test("switching offline use off drops the copy, goes back to the website, and ke
   site.release("9.9", false); site.edit("sw.js", "const OFF = false", "const OFF = true");
   await page.goto(site.url); await loaded(page);
   await expect.poll(() => page.evaluate(() => caches.keys()), { timeout: 30000 }).toEqual([]);
-  await page.goto(site.url); await loaded(page);
+  await page.reload(); await loaded(page); // a reload, because the browser itself may reuse a page for 10 minutes
   expect(await version(page)).toBe("v9.9"); // straight from the website, though the offline list was never updated
   await expect(page.locator("#v-workout")).toContainText("1 workout done");
   await tab(page, "packs"); await expect(page.locator(".pk")).toHaveCount(1);

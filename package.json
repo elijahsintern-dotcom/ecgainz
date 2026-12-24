@@ -4,9 +4,9 @@
   "description": "Automated checks for ECGainz. The app itself needs no build step.",
   "scripts": {
     "offline": "node tools/offline-list.js",
-    "test": "node --test tests/data.test.js",
+    "test": "node --test tests/data.test.js tests/grid.test.js",
     "test:browser": "playwright test",
-    "test:all": "node --test tests/data.test.js && playwright test"
+    "test:all": "node --test tests/data.test.js tests/grid.test.js && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0"

@@ -111,7 +111,8 @@ main.wrap{padding-top:28px;padding-bottom:80px}
 .stem{font-size:17px;line-height:1.55;margin:0 0 14px;max-width:75ch}
 .ecg{border-radius:8px;background:var(--paper);overflow:auto}
 .ecg svg{display:block;width:100%;height:auto}
-.ecg.zoom svg{width:1500px;max-width:none}
+.ecgw{position:relative}
+.ecg.zoom .ecgw{width:1500px;max-width:none}
 .ecgbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;font-size:14px;color:var(--mute)}
 .ecgbar button{min-height:38px;font-size:14px}
 .ecgbar .sp{flex:1}
@@ -179,7 +180,8 @@ td.st{white-space:nowrap;font-weight:500}
 .full{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column}
 .full .fbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}
 .full .fbar button{min-width:44px;padding:0 14px;font-size:18px}
-.full .fbar .pri{font-size:15px}
+.full .fbar .pri,.full #fcal{font-size:15px}
+#calB[aria-pressed=true],#fcal[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue);border-color:var(--blue)}
 .full .fwrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 .full .ecg{border:0;border-radius:0;overflow:visible}
 .full .ecg svg{width:100%}
@@ -189,6 +191,61 @@ td.st{white-space:nowrap;font-weight:500}
 .ansimg img{display:block;width:100%;height:auto}
 .rv-ans{border:1px solid var(--line);border-radius:8px;max-width:900px}
 .full .ecg img.ecgimg{width:100%}
+
+/* calipers: blue on the pink paper, the same in light and dark */
+.calpan{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.calpan[hidden]{display:none}
+.calrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 16px;font-size:14px}
+.seg button[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+.calout{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;font-variant-numeric:tabular-nums}
+.calout b{font-size:20px;color:var(--ink)}
+.calnote{margin:8px 0 0}
+.linkb{min-height:0;padding:4px 0;border:0;border-radius:0;font-size:inherit;color:var(--blue);text-decoration:underline}
+.linkb:hover{background:none}
+.calset{display:flex;flex-wrap:wrap;gap:14px 20px}
+.loupe{position:relative;flex:none;width:240px;height:240px}
+.loupe canvas{display:block;width:240px;height:240px;border-radius:8px;border:1px solid var(--line2);touch-action:none;cursor:move}
+.lzoom{position:absolute;right:8px;bottom:8px;display:flex;gap:4px}
+.lzoom button{min-height:36px;width:36px;padding:0;background:var(--card);color:var(--ink);font-size:18px}
+.calask{flex:1 1 260px}
+.calask h3{margin:0 0 4px;font-size:18px}
+.calask p{margin:0 0 8px}
+.calask .btns{margin-top:12px}
+.calask select{min-height:36px;border:1px solid var(--line2);border-radius:6px;background:var(--field);padding:0 6px}
+.calask .warn:not(:empty){margin-top:12px;padding:10px 12px;border-left:4px solid var(--part);background:var(--field);border-radius:4px}
+.calask .warn button{margin-right:8px}
+.cal{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#1565c0;touch-action:none}
+.cal>*{position:absolute}
+.cline,.cbar,.cknob{pointer-events:auto;touch-action:none}
+.cline::after,.cbar::after{content:"";position:absolute;background:currentColor}
+.cbox{border:2px solid currentColor;background:rgba(21,101,192,.14);box-shadow:0 0 0 1px #fff;margin:-1px}
+.cknob{width:44px;height:44px;min-height:0;padding:0;border:0;background:none!important;color:#1565c0;display:grid;place-items:center}
+.cknob span{width:24px;height:24px;border-radius:50%;background:currentColor;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.clab{padding:3px 8px;border-radius:6px;background:#fff;color:#0d47a1;font:500 14px/1.3 var(--font);white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
+.cal.time .cline{top:0;bottom:0;width:20px;margin-left:-10px;cursor:ew-resize}
+.cal.time .cline::after{left:9.25px;width:1.5px;top:0;bottom:0}
+.cal.time .cbar{height:28px;margin-top:-14px;cursor:move}
+.cal.time .cbar::after{left:0;right:0;top:13.25px;height:1.5px}
+.cal.time .cknob{margin-top:-22px;cursor:ew-resize}
+.cal.time .cknob.a{left:max(0px,calc(var(--p) - 40px))}.cal.time .cknob.b{left:min(100% - 44px,calc(var(--p) - 4px))}
+.cal.time .clab{left:clamp(64px,var(--p),100% - 64px);top:var(--q);transform:translate(-50%,calc(-100% - 22px))}
+.cal.time .clab.flip{transform:translate(-50%,22px)}
+.cal.volt .cline{left:0;right:0;height:20px;margin-top:-10px;cursor:ns-resize}
+.cal.volt .cline::after{top:9.25px;height:1.5px;left:0;right:0}
+.cal.volt .cbar{width:28px;margin-left:-14px;cursor:move}
+.cal.volt .cbar::after{top:0;bottom:0;left:13.25px;width:1.5px}
+.cal.volt .cknob{margin-left:-22px;cursor:ns-resize}
+.cal.volt .cknob.a{top:max(0px,calc(var(--p) - 40px))}.cal.volt .cknob.b{top:min(100% - 44px,calc(var(--p) - 4px))}
+.cal.volt .clab{top:clamp(16px,var(--p),100% - 16px);left:var(--q);transform:translate(28px,-50%)}
+.cal.volt .clab.flip{transform:translate(calc(-100% - 28px),-50%)}
+.full .calpan{margin:0;padding:10px 12px;background:var(--card);max-height:62vh;overflow:auto;flex:none}
+.full .calnote{margin-top:4px}
+.full .fbar button{flex:none}
+.full .calask .btns{position:sticky;bottom:-10px;background:var(--card);padding:8px 0 10px;margin:4px 0 -10px}
+@media(max-width:700px){.full .fbar{flex-wrap:wrap}.full .fbar>.small{order:9;width:100%}.full:has(#fcal[aria-pressed=true]) .fbar>.small{display:none}.full .loupe,.full .loupe canvas{width:200px;height:200px}}
+@media(max-height:480px){.full .loupe,.full .loupe canvas{width:180px;height:180px}.full .calset{flex-wrap:nowrap}.full .calpan{max-height:70vh}}
 
 /* review */
 .grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
@@ -322,7 +379,7 @@ td.st{white-space:nowrap;font-weight:500}
 .mkform .row label{flex:1;min-width:0}.mkform select{display:block;margin-top:3px;max-width:100%}
 .mkform h4{margin:14px 0 0}.mkform details{margin-top:12px}.mkform summary{cursor:pointer;font-weight:500}
 .mkopt{display:flex!important;align-items:center;gap:8px}.mkopt input[type=radio]{flex:none;width:20px;height:20px}
-.mk{display:grid;gap:16px}@media(min-width:1000px){.mk:has(.mkview){grid-template-columns:3fr 2fr;align-items:start}}
+.mk{display:grid;gap:16px}@media(min-width:1000px){.mk:has(.mkview:not([hidden])){grid-template-columns:3fr 2fr;align-items:start}}
 .mkpage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#fff}
 .mkpage img{display:block;width:100%;height:auto;pointer-events:none}
 .mkbox{position:absolute;border:2px solid var(--red);background:rgba(220,40,60,.12);pointer-events:none}
@@ -391,6 +448,8 @@ td.st{white-space:nowrap;font-weight:500}
    <p class="small muted">Typed entries tolerate abbreviations (PVC, LBBB, CHB), UK/US spelling, word order and small typos in longer words. Short abbreviations and paired words (left/right, inferior/anterior, Mobitz I/II, hyper/hypo) must be exact, so a typo can't become a different diagnosis.</p>
    <h3 style="margin:18px 0 8px;font-size:19px">What comes back</h3>
    <p>Critical miss: back next workout. Partial: back tomorrow. Clean case: back after 1, 3, 7, 21, then 60 days. New cases are weighted towards your weakest topics.</p>
+   <h3 style="margin:18px 0 8px;font-size:19px">Calipers</h3>
+   <p class="small">Press Calipers under an ECG to measure an interval, its rate, or a height. ECGs drawn from recordings are already to scale. For a scan, the app looks for one large square and asks you to confirm it before measuring; it remembers your answer for that picture on this device and in your backups. Measurements assume the paper speed shown (usually 25 mm/s) and are only as good as the scan.</p>
    <h3 style="margin:18px 0 8px;font-size:19px">Packs</h3>
    <p class="small">A pack is a file (<code>.ecgpack</code>) holding a set of cases from one source, with its answers, licence and attribution. You import packs from files; the app itself comes with none, and nothing you import leaves this browser. Each pack's sources and licence are listed on the Packs tab. Every pack uses the same findings list, adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. Each case shows whether its answer is a draft or has been approved, and by whom. Your progress is stored only in this browser.</p>
   </div>
@@ -405,10 +464,12 @@ td.st{white-space:nowrap;font-weight:500}
 <script src="findings.js"></script>
 <script src="pack.js"></script>
 <script src="backup.js"></script>
+<script src="grid.js"></script>
+<script src="calipers.js"></script>
 <script>
 {
 /* ECGainz v0.7: one app, content from packs the user imports (CONTEXT.md, docs/adr/). */
-const M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, CORE = window.ECGAINZ_FINDINGS;
+const C = window.ECGCalipers, M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, CORE = window.ECGAINZ_FINDINGS;
 const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
 const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
 const INTERVALS = [0, 1, 3, 7, 21, 60], PER_WORKOUT = 5;
@@ -434,7 +495,7 @@ function dbOpen() {
 }
 async function dbDo(mode, fn, store = "packs") {
   const db = await dbOpen();
-  return new Promise((res, rej) => { const tx = db.transaction(store, mode), st = tx.objectStore(store); const r = fn(st); tx.oncomplete = () => { db.close(); res(r && r.result); }; tx.onerror = () => { db.close(); rej(tx.error); }; });
+  return new Promise((res, rej) => { const tx = db.transaction(store, mode), st = tx.objectStore(store); const r = fn(st); tx.oncomplete = () => { db.close(); res(r && r.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; });
 }
 const dbAll = () => dbDo("readonly", st => st.getAll());
 const dbPut = pack => dbDo("readwrite", st => st.put(pack));
@@ -457,7 +518,7 @@ function rebuild() {
       }
       const url = m => { const u = URL.createObjectURL(new Blob([m.bytes], { type: m.mime })); URLS.push(u); return u; };
       const myEcg = o && MEDIA.get(x.uid + "|ecg"), myAns = o && MEDIA.get(x.uid + "|answer");
-      if (c.media.type === "image") x.img = url(myEcg || c.media);
+      if (c.media.type === "image") { x.pic = myEcg || c.media; x.img = url(x.pic); }
       if (typeof c.answerImage === "string" && !myAns) x.ansOld = true; // imported before v0.7 kept only the file name
       if (myAns || (c.answerImage && c.answerImage.bytes)) x.ansImg = url(myAns || c.answerImage);
       CASES.push(x);
@@ -471,13 +532,13 @@ function rebuild() {
 const inUse = () => CASES.filter(c => !S.off[c.pack.id]);
 
 /* ---------- learner state: one history across all packs ---------- */
-const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, sound: false, wk: 0, nbNext: 1, sessions: [], off: {}, mix: "limited", overrides: {}, pnotes: {} });
+const fresh = () => ({ day: 0, start: null, dayOff: 0, cards: {}, sound: false, wk: 0, nbNext: 1, sessions: [], off: {}, mix: "limited", overrides: {}, pnotes: {}, scales: {} });
 let S = fresh();
 const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 function syncDay() { if (!S.start) S.start = midnight(Date.now()); S.day = Math.max(S.day || 0, Math.round((midnight(Date.now()) - S.start) / 864e5) + (S.dayOff || 0)); }
 function loadState() {
   S = fresh(); try { const x = JSON.parse(localStorage.getItem(KEY)); if (x) S = Object.assign(S, x); } catch (e) {}
-  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {}; if (!S.pnotes) S.pnotes = {};
+  if (!Array.isArray(S.sessions)) S.sessions = []; if (typeof S.wk !== "number") S.wk = 0; if (typeof S.nbNext !== "number") S.nbNext = S.wk + 1; if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {}; if (!S.pnotes) S.pnotes = {}; if (!S.scales) S.scales = {};
   syncDay(); save();
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -494,11 +555,24 @@ function statusText(st) {
 const LAY = [["I", "AVR", "V1", "V4"], ["II", "AVL", "V2", "V5"], ["III", "AVF", "V3", "V6"]];
 function path(arr, fs, x0, base) { let p = ""; const dx = 25 / fs; for (let i = 0; i < arr.length; i++) p += (i ? "L" : "M") + (x0 + i * dx).toFixed(2) + " " + (base - arr[i] / 100).toFixed(2); return p; }
 function drawEcg(c, el) {
-  if (c.media.type === "image") { el.innerHTML = `<img class="ecgimg" src="${c.img}" alt="12-lead ECG">`; return; }
+  if (c.media.type === "image") { el.innerHTML = `<div class="ecgw"><img class="ecgimg" src="${c.img}" alt="12-lead ECG" draggable="false"></div>`; return; }
   const m = c.media, W = 256, H = 172, OX = 6, cal = b => `M0.5 ${b} H1.5 V${b - 10} H6.5 V${b} H7`; let g = "", t = "";
   LAY.forEach((row, ri) => { const base = 34 + ri * 40; g += `<path d="${cal(base)}"/>`; row.forEach((ld, ci) => { const x0 = OX + ci * 62.5; g += `<path d="${path(m.seg[ld], m.fs, x0, base)}"/>`; t += `<text x="${x0 + 1.5}" y="${base - 11}">${ld.replace("AV", "aV")}</text>`; if (ci) g += `<path d="M${x0} ${base - 3} V${base + 3}" stroke-width=".35"/>`; }); });
   g += `<path d="${cal(154)}"/><path d="${path(m.strip, m.fs, OX, 154)}"/>`; t += `<text x="${OX + 1.5}" y="143">II</text>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="12-lead ECG"><defs><pattern id="sm" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0V1H0" fill="none" stroke="var(--g1)" stroke-width=".1"/></pattern><pattern id="lg" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#sm)"/><path d="M5 0V5H0" fill="none" stroke="var(--g5)" stroke-width=".22"/></pattern></defs><rect width="${W}" height="${H}" fill="var(--paper)"/><rect width="${W}" height="${H}" fill="url(#lg)"/><g fill="none" stroke="var(--trace)" stroke-width=".28" stroke-linejoin="round">${g}</g><g fill="var(--trace)" font-size="3.6" font-family="Roboto,system-ui,sans-serif">${t}</g></svg>`;
+  el.innerHTML = `<div class="ecgw"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="12-lead ECG"><defs><pattern id="sm" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0V1H0" fill="none" stroke="var(--g1)" stroke-width=".1"/></pattern><pattern id="lg" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#sm)"/><path d="M5 0V5H0" fill="none" stroke="var(--g5)" stroke-width=".22"/></pattern></defs><rect width="${W}" height="${H}" fill="var(--paper)"/><rect width="${W}" height="${H}" fill="url(#lg)"/><g fill="none" stroke="var(--trace)" stroke-width=".28" stroke-linejoin="round">${g}</g><g fill="var(--trace)" font-size="3.6" font-family="Roboto,system-ui,sans-serif">${t}</g></svg></div>`;
+}
+// Calipers on the ECG drawn in el. st is kept with the case, so zooming or full screen carries on where you were.
+// S.scales[uid] = { w, h: one large square in the scan's pixels, speed, gain, by, pic }. pic is a print of the picture it
+// was set on: put another picture in, and the scale is asked for again.
+async function addCalipers(c, el, scroller, panel, st) {
+  const view = el.querySelector(".ecgw"), img = view.querySelector("img");
+  if (!img) return C.attach({ view, scroller, panel, st, drawn: true, size: { w: 256, h: 172 }, scale: { get: () => ({ w: 5, h: 5, speed: 25, gain: 10 }) } });
+  try { await img.decode(); } catch (e) { return null; }
+  if (!view.isConnected || view.querySelector(".cal")) return null;
+  const pic = C.printOf(c.pic.bytes);
+  if (st.pic !== pic) Object.assign(st, { pic, det: null, set: null, marks: null }); // the picture was replaced while this case was open
+  return C.attach({ view, scroller, panel, st, size: { w: img.naturalWidth, h: img.naturalHeight }, scale: {
+    get: () => { const s = S.scales[c.uid]; return s && s.pic === pic ? s : null; }, set: s => { S.scales[c.uid] = { ...s, pic }; save(); } } });
 }
 
 /* ---------- sound + flash ---------- */
@@ -622,10 +696,14 @@ function renderWorkout() {
     <div class="casegrid${r.stage === "fb" ? " wide" : ""}">
      <section class="card ecgcard" aria-label="Case"><p class="label">Clinical context</p><p class="stem">${esc(c.stem)}</p>
       <div class="ecg ${r.zoom ? "zoom" : ""}" id="ecg"></div>
-      <div class="ecgbar"><span>${esc(c.pack.title)}</span><span class="sp"></span><button id="zoomB"><span class="dz">${r.zoom ? "Fit to width" : "Zoom in"}</span><span class="mz">Full screen</span></button></div></section>
+      <div class="ecgbar"><span>${esc(c.pack.title)}</span><span class="sp"></span><button id="calB" aria-pressed="false">Calipers</button><button id="zoomB"><span class="dz">${r.zoom ? "Fit to width" : "Zoom in"}</span><span class="mz">Full screen</span></button></div><div class="calpan" id="calP" hidden></div></section>
      <div id="stage"></div></div>`;
   drawEcg(c, $("ecg"));
-  $("zoomB").onclick = () => { if (matchMedia("(max-width:700px)").matches) return openFull(c); r.zoom = !r.zoom; $("ecg").classList.toggle("zoom", r.zoom); $("zoomB").querySelector(".dz").textContent = r.zoom ? "Fit to width" : "Zoom in"; };
+  const phone = () => matchMedia("(max-width:700px)").matches; let cal = null;
+  const calOn = async () => { $("calB").setAttribute("aria-pressed", "true"); const k = await addCalipers(c, $("ecg"), $("ecg"), $("calP"), r.cal); if (!k) return; cal = k; cal.onoff = () => { cal = null; $("calB").setAttribute("aria-pressed", "false"); }; };
+  $("calB").onclick = () => { if (phone()) { r.cal.on = true; return openFull(c); } if (cal) cal.off(); else calOn(); };
+  if (r.cal.on && !phone()) calOn();
+  $("zoomB").onclick = () => { if (matchMedia("(max-width:700px)").matches) return openFull(c); r.zoom = !r.zoom; $("ecg").classList.toggle("zoom", r.zoom); $("zoomB").querySelector(".dz").textContent = r.zoom ? "Fit to width" : "Zoom in"; if (cal) cal.show(); };
   $("ecg").onclick = () => { if (matchMedia("(max-width:700px)").matches) openFull(c); };
   try { if (r.stage === "find") renderFind(c); else if (r.stage === "dec") renderDec(c); else renderFeedback(c); }
   catch (err) {
@@ -652,15 +730,20 @@ function rstrip() {
 }
 function openFull(c, img) {
   const o = document.createElement("div"); o.className = "full"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "ECG full screen");
-  o.innerHTML = `<div class="fbar"><span class="small">Turn your phone sideways. Pinch or use + and − to zoom.</span><span class="sp"></span><button id="fzo" aria-label="Zoom out">−</button><button id="fzi" aria-label="Zoom in">+</button><button class="pri" id="fx">Close</button></div><div class="fwrap"><div class="ecg" id="fecg"></div></div>`;
+  o.innerHTML = `<div class="fbar"><span class="small">Turn your phone sideways. Pinch or use + and − to zoom.</span><span class="sp"></span><button id="fzo" aria-label="Zoom out">−</button><button id="fzi" aria-label="Zoom in">+</button>${img ? "" : `<button id="fcal" aria-pressed="false">Calipers</button>`}<button class="pri" id="fx">Close</button></div><div class="fwrap"><div class="ecg" id="fecg"></div></div><div class="calpan" id="fcalP" hidden></div>`;
   document.body.appendChild(o); document.body.style.overflow = "hidden";
   if (img) { $("fecg").innerHTML = `<img class="ecgimg" src="${img}" alt="Answer page">`; o.setAttribute("aria-label", "Answer page full screen"); o.querySelector(".fbar .small").textContent = "Use + and − to zoom."; } else drawEcg(c, $("fecg"));
-  let z = 1; const set = () => { $("fecg").style.width = `max(${z * 100}vw, ${z * 900}px)`; }; set();
-  $("fzi").onclick = () => { z = Math.min(3, z + .5); set(); }; $("fzo").onclick = () => { z = Math.max(1, z - .5); set(); };
+  let z = 1, cal = null; const set = () => { $("fecg").style.width = `max(${z * 100}vw, ${z * 900}px)`; }; set();
+  $("fzi").onclick = () => { z = Math.min(3, z + .5); set(); if (cal) cal.show(); }; $("fzo").onclick = () => { z = Math.max(1, z - .5); set(); if (cal) cal.show(); };
+  if (!img) {
+    const st = W.cur.cal, wrap = o.querySelector(".fwrap"), b = $("fcal");
+    const on = async () => { b.setAttribute("aria-pressed", "true"); const k = await addCalipers(c, $("fecg"), wrap, $("fcalP"), st); if (!k) return; cal = k; cal.onoff = () => { cal = null; b.setAttribute("aria-pressed", "false"); }; };
+    b.onclick = () => { if (cal) cal.off(); else on(); }; if (st.on) on();
+  }
   const close = () => { o.remove(); document.body.style.overflow = ""; removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
   $("fx").onclick = close; addEventListener("keydown", esc_); $("fx").focus();
 }
-function startCase() { W.cur = { stage: "find", entered: [], log: [], answers: {}, t0: Date.now(), zoom: false }; renderWorkout(); scrollTo({ top: 0 }); }
+function startCase() { W.cur = { stage: "find", entered: [], log: [], answers: {}, t0: Date.now(), zoom: false, cal: { on: false } }; renderWorkout(); scrollTo({ top: 0 }); }
 function renderFind(c) {
   const r = W.cur;
   $("stage").innerHTML = `<div class="card stage"><h3 class="label">Your findings</h3>
@@ -951,7 +1034,7 @@ function renderKeys() {
     <div class="ecg" id="kecg" style="margin-top:10px"></div>
     <div class="kpics">${c.ansImg ? `<figure><img src="${c.ansImg}" alt="Answer page"><figcaption class="small">Answer page</figcaption></figure>` : ""}
      <div class="row"><button type="button" id="kpic" aria-expanded="${!!KY.cut}">${KY.cut ? "Close" : c.media.type === "image" ? "Replace the ECG or answer page picture" : "Add or replace the answer page picture"}</button>${!p.own && hasPics(c.uid) ? `<span class="small muted">You replaced a picture.</span><button type="button" class="ghost" id="kpicrev">Use the pack's pictures</button>` : ""}</div>
-     ${KY.cut ? `<div class="kcut">${cutDrop("kc")}${cutView(KY.cut, "kc", kcUses(c))}${KY.cut.msg ? `<p class="small s-miss">${esc(KY.cut.msg.text)}</p>` : ""}</div>` : ""}</div>
+     ${KY.cut ? `<div class="kcut"></div>` : ""}</div>
     ${c.clash ? `<div class="kclash" role="alert"><p style="margin:0 0 8px"><b>The pack changed this case since you edited it.</b> The pack's version is now:</p>
       <ul class="small" style="margin:0 0 8px"><li>Title: ${esc(c.base.title)}</li>${c.base.key.map(k => `<li>${esc(stmt(k.id))} <span class="tag t${k.tier}">${TIERNAME[k.tier]}</span></li>`).join("")}${c.base.decisions.map(q => `<li>${esc(q.q)} <b>${esc(q.options[q.answer])}</b></li>`).join("")}</ul>
       <div class="row"><button class="pri" id="kkeep">Keep my edit</button><button id="ktake">Use the pack's version</button></div></div>` : ""}
@@ -986,7 +1069,13 @@ function renderKeys() {
   $("kpic").onclick = () => { KY.cut = KY.cut ? null : { pages: [], pi: 0, rot: 0, box: null, msg: null }; renderKeys(); };
   if ($("kpicrev")) $("kpicrev").onclick = async () => { for (const k of ["|ecg", "|answer"]) if (MEDIA.has(c.uid + k)) await mediaDel(c.uid + k);
     const o = S.overrides[c.uid]; if (o && keyHash(o) === keyHash(c.base)) delete S.overrides[c.uid]; save(); rebuild(); keepWorkout(); KY.msg = { ok: true, text: "Back to the pack's pictures." }; renderKeys(); };
-  if (KY.cut) cutBind(KY.cut, "kc", kcUses(c), renderKeys, (id, crop) => setPic(c, id === "kcuse" ? "ecg" : "answer", crop));
+  // Drawn by itself, so a page that finishes loading while you type leaves the rest of the case alone.
+  const cut = KY.cut, box = V.querySelector(".kcut"), drawCut = () => {
+    if (!box.isConnected) return;
+    box.innerHTML = `${cutDrop("kc")}${cutView(cut, "kc", kcUses(c))}${cut.msg ? `<p class="small s-miss">${esc(cut.msg.text)}</p>` : ""}`;
+    cutBind(cut, "kc", kcUses(c), drawCut, (id, crop) => setPic(c, id === "kcuse" ? "ecg" : "answer", crop));
+  };
+  if (cut) drawCut();
   const redraw = () => { KY.msg = null; renderKeys(); };
   $("kpk").onchange = e => { const to = e.target.value; if (!leaveCase(c, to)) return; KY.pack = to; KY.uid = null; KY.draft = null; KY.msg = null; renderKeys(); };
   if ($("kmk")) $("kmk").onclick = () => openMake(p.id);
@@ -1136,10 +1225,12 @@ function openMake(packId) { MK = { packId, pages: [], pi: 0, rot: 0, cv: null, b
 // st holds { pages, pi, rot, base, cv, url, box, msg }; px prefixes element ids (mk on the add-cases view, kc on the Cases tab).
 async function cutShow(st, redraw) {
   if (!st.pages.length) return redraw();
-  try { st.base = await st.pages[st.pi].render(); } catch (e) { st.msg = { ok: false, text: String(e.message || e) }; st.base = null; }
+  const pg = st.pages[st.pi]; let base = null, msg = null;
+  try { base = await pg.render(); } catch (e) { msg = { ok: false, text: String(e.message || e) }; }
+  if (st.pages[st.pi] !== pg) return; // you've moved to another page since
+  st.base = base; if (msg) st.msg = msg;
   st.cv = st.base && rotated(st.base, st.rot); st.url = st.cv && st.cv.toDataURL("image/jpeg", 0.8); st.box = null; redraw();
 }
-const showPage = () => cutShow(MK, renderMake);
 function cutDrop(px) { return `<label class="drop" id="${px}drop"><input type="file" id="${px}f" accept="image/*,.pdf,application/pdf" multiple><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Open scans or a PDF</b><span class="small muted">JPEG, PNG or PDF. Nothing is uploaded.</span></label>`; }
 // uses: [[button id, label, primary?], ...], enabled once a box is drawn.
 function cutView(st, px, uses) {
@@ -1169,17 +1260,29 @@ function cutBind(st, px, uses, redraw, onUse, before = () => {}) {
   paint();
   for (const [id] of uses) $(id).onclick = async () => { before(); const crop = await cropJpeg(st.cv, st.box); st.box = null; st.msg = null; onUse(id, crop); };
 }
+// The parts of the add-cases view that change when a page or crop is ready. They are redrawn by themselves:
+// that can happen while you type, and rebuilding the form then would cut your typing off.
+const mkThumbs = () => (MK.ecg ? `<figure><img src="${MK.ecg.url}" alt="ECG crop"><figcaption class="small">ECG</figcaption></figure>` : `<p class="small muted">No ECG yet: draw a box and press "Use box as the ECG".</p>`) + (MK.ansImg ? `<figure><img src="${MK.ansImg.url}" alt="Answer page crop"><figcaption class="small">Answer page <button class="ghost" id="mkansx">Remove</button></figcaption></figure>` : "");
+const mkMsg = () => `<span class="small ${MK.msg && !MK.msg.ok ? "s-miss" : "s-ok"}" id="mkmsg" role="status">${esc(MK.msg?.text || "")}</span>${MK.msg?.errors ? `<ul class="small s-miss" style="flex-basis:100%">${MK.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}`;
+function drawMakePics() {
+  const st = MK, V = $("v-make"), view = V.querySelector(".mkview"); if (!view) return;
+  view.hidden = !st.pages[st.pi]; view.innerHTML = cutView(st, "mk", MKUSES);
+  V.querySelector(".mkthumbs").innerHTML = mkThumbs(); $("mkmsgs").innerHTML = mkMsg();
+  if ($("mkansx")) $("mkansx").onclick = () => { st.ansImg = null; drawMakePics(); };
+  const mine = fn => (...a) => { if (MK === st) fn(...a); }; // a crop or page that finishes after you've left this view is dropped
+  cutBind(st, "mk", MKUSES, mine(drawMakePics), mine((id, crop) => { if (id === "mkuse") st.ecg = crop; else st.ansImg = crop; drawMakePics(); }));
+}
 const MKUSES = [["mkuse", "Use box as the ECG", true], ["mkans", "Use box as the answer page"]];
 function renderMake() {
   const V = $("v-make"), p = PACKS[MK && MK.packId];
   if (!p) { V.innerHTML = `<p class="lead">That pack isn't on this device.</p>`; return; }
-  const f = MK.f, pg = MK.pages[MK.pi];
+  const f = MK.f;
   V.innerHTML = `<button class="ghost back" id="mkback"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Packs</button>
    <h2 class="h2">Add cases to ${esc(p.title)}</h2><p class="lead">Open scans, photos or a PDF. Draw a box round the ECG, add the details and findings, then save the case. ${plural(p.cases.length, "case")} so far.</p>
    <div class="card">${cutDrop("mk")}</div>
-   <div class="mk">${pg ? `<div class="card mkview">${cutView(MK, "mk", MKUSES)}</div>` : ""}
+   <div class="mk"><div class="card mkview" hidden></div>
    <div class="card mkform"><h3 style="margin:0 0 8px">Case details</h3>
-     <div class="mkthumbs">${MK.ecg ? `<figure><img src="${MK.ecg.url}" alt="ECG crop"><figcaption class="small">ECG</figcaption></figure>` : `<p class="small muted">No ECG yet: draw a box and press "Use box as the ECG".</p>`}${MK.ansImg ? `<figure><img src="${MK.ansImg.url}" alt="Answer page crop"><figcaption class="small">Answer page <button class="ghost" id="mkansx">Remove</button></figcaption></figure>` : ""}</div>
+     <div class="mkthumbs"></div>
      <label>Label <input id="mk-label" value="${esc(f.label)}" placeholder="e.g. ECG 12"></label>
      <label>Title (shown after answering) <input id="mk-title" value="${esc(f.title)}" placeholder="e.g. Inferior STEMI"></label>
      <label>Clinical stem <textarea id="mk-stem" rows="2">${esc(f.stem)}</textarea></label>
@@ -1195,8 +1298,7 @@ function renderMake() {
       <label>Explanation <textarea id="mk-ex" rows="2">${esc(f.explain)}</textarea></label></details>
      <label>Teaching notes, one per line <textarea id="mk-notes" rows="3">${esc(f.notes)}</textarea></label>
      <label>Source answer text (optional) <textarea id="mk-report" rows="2">${esc(f.report)}</textarea></label>
-     <div class="row" style="margin-top:12px"><button class="pri" id="mksave">Save case</button><span class="small ${MK.msg && !MK.msg.ok ? "s-miss" : "s-ok"}" id="mkmsg" role="status">${esc(MK.msg?.text || "")}</span></div>
-     ${MK.msg?.errors ? `<ul class="small s-miss">${MK.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div></div>`;
+     <div class="row" style="margin-top:12px"><button class="pri" id="mksave">Save case</button><div id="mkmsgs" style="display:contents"></div></div></div></div>`;
   $("mkback").onclick = () => show("packs");
   const sync = () => { f.label = $("mk-label").value; f.title = $("mk-title").value; f.stem = $("mk-stem").value; f.kind = $("mk-kind").value; f.topic = $("mk-topic").value;
     f.q = $("mk-q").value; f.weight = $("mk-w").value; f.explain = $("mk-ex").value; f.notes = $("mk-notes").value; f.report = $("mk-report").value;
@@ -1207,9 +1309,9 @@ function renderMake() {
   $("mk-find").onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); sync(); const m = M.match(IDX, e.target.value.trim());
     if (m.status !== "ACCEPT") { MK.msg = { ok: false, text: `"${e.target.value}" isn't a finding on the list.` }; return renderMake(); }
     if (!f.key.some(k => k.id === m.id)) f.key.push({ id: m.id, tier: FBY.get(m.id)?.tier || "I" }); MK.msg = null; renderMake(); $("mk-find").focus(); };
-  if ($("mkansx")) $("mkansx").onclick = () => { sync(); MK.ansImg = null; renderMake(); };
-  cutBind(MK, "mk", MKUSES, renderMake, (id, crop) => { if (id === "mkuse") MK.ecg = crop; else MK.ansImg = crop; renderMake(); }, sync);
+  drawMakePics();
   $("mksave").onclick = async () => {
+    if (V.querySelector(".mkform").inert) return;
     sync(); const pending = $("mk-find").value.trim();
     const ids = new Set(p.cases.map(c => c.id)); let id = slugify(f.label) || `case-${p.cases.length + 1}`; for (let n = 2; ids.has(id); n++) id = `${slugify(f.label) || "case"}-${n}`;
     const all = f.opts.map(s => s.trim()), opts = all.filter(Boolean), hasQ = f.q.trim() && opts.length;
@@ -1229,7 +1331,11 @@ function renderMake() {
       cases: [{ ...c, media: { type: "image", file: "images/x.jpg" }, answerImage: c.answerImage ? "images/x-answer.jpg" : null }] }, CORE).map(e => e.replace(/^case [^:]+: /, "")));
     if (errs.length) { MK.msg = { ok: false, text: "Not saved yet:", errors: errs }; return renderMake(); }
     if (!c.answerImage) delete c.answerImage;
-    p.cases.push(c); await touchPack(p);
+    // Nothing in the form can be pressed or typed until the case is stored, so a second press can't save it twice.
+    V.querySelector(".mkform").inert = true; const was = [p.version, p.made];
+    p.cases.push(c);
+    try { await touchPack(p); }
+    catch (e) { p.cases.pop(); [p.version, p.made] = was; MK.msg = { ok: false, text: "This browser couldn't store this case, so it isn't saved. Its storage may be full." }; return renderMake(); }
     MK.ecg = null; MK.ansImg = null; MK.f = { ...blankCase(), kind: f.kind, topic: f.topic, weight: f.weight };
     MK.msg = { ok: true, text: `Saved ${c.source?.label || c.title}. ${plural(p.cases.length, "case")} in ${p.title}.` }; renderMake();
   };
@@ -1313,7 +1419,7 @@ async function restoreBackup(r) {
   }
   for (const k of [...MEDIA.keys()]) await mediaDel(k); // pictures belong with the edits being replaced
   for (const m of r.media || []) await mediaPut(m);
-  S = Object.assign(fresh(), r.state); if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {}; if (!S.pnotes) S.pnotes = {};
+  S = Object.assign(fresh(), r.state); if (!S.off) S.off = {}; if (!S.overrides) S.overrides = {}; if (!S.pnotes) S.pnotes = {}; if (!S.scales) S.scales = {};
   syncDay(); save(); rebuild(); W = null; RV = null;
   const missing = r.packs.filter(x => !PACKS[x.id] || PACKS[x.id].version < x.version);
   BKMSG = { ok: true, text: `Restored ${plural(S.sessions.length, "workout")} from ${r.name}${r.made ? ` (saved ${r.made.slice(0, 10)})` : ""}.`, errors: [...notes, ...r.errors.map(e => "Not restored: " + e), ...missing.map(x => `Still needed: ${x.title} version ${x.version}. Import its pack file to see those cases again.`)] };
