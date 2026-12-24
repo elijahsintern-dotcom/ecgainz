@@ -3,6 +3,7 @@
   "private": true,
   "description": "Automated checks for ECGainz. The app itself needs no build step.",
   "scripts": {
+    "offline": "node tools/offline-list.js",
     "test": "node --test tests/data.test.js",
     "test:browser": "playwright test",
     "test:all": "node --test tests/data.test.js && playwright test"

@@ -32,6 +32,16 @@ test("the app ships no packs: no pack files or case data in the repo outside the
   assert.deepEqual(bad, []);
 });
 
+test("offline: sw.js lists every app file with its current contents", () => {
+  const { appFiles, current, expected } = require("../tools/offline-list.js"), files = appFiles();
+  assert.equal(current(), expected(), 'the offline list is out of date: run "npm run offline" and commit sw.js');
+  // Anything the app asks for by name must be an app file, wherever it is kept.
+  const text = files.filter(f => /\.(html|js|webmanifest)$/.test(f) && !f.startsWith("vendor/")).map(f => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+  const asked = [...text.matchAll(/["'(]((?:[\w-]+\/)*[\w.-]+\.(?:js|css|woff2|png|svg|webmanifest))["')]/g)].map(m => m[1]).filter(f => f !== "sw.js");
+  assert.ok(asked.includes("pack.js") && asked.includes("roboto.woff2") && asked.includes("vendor/pdf.worker.min.js"));
+  assert.deepEqual([...new Set(asked)].filter(f => !files.includes(f)), [], "asked for by the app but not kept for offline use");
+});
+
 test("pack: a made-up pack writes and reads back with every case and its signal", () => {
   const r = read(makePack());
   assert.ok(r.ok, (r.errors || []).join("; "));

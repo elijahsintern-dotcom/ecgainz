@@ -33,6 +33,17 @@ At the bottom of the Packs tab you can clear your progress only, your packs only
 
 On the Packs tab, **Download backup** saves your history, settings and (optionally) your packs to one `.ecgbackup` file. **Restore from a backup** puts them back on another device or after clearing the browser. Keep backups private; `backup.js` reads and writes them.
 
+## Offline use
+
+After one visit online the app opens and runs without internet, and it can be installed (How it works, **Use it offline**). `sw.js` keeps one complete copy of the app's own files; `offline.js` brings in new versions and fills that card. Packs and progress are not part of the copy and are never touched by it.
+
+- **After changing, adding or removing any app file, run `npm run offline`** and commit `sw.js`. It rewrites the list of files and their hashes. A test fails until you do. If `sw.js` conflicts in a merge, take either side and run it again.
+- **If the list is wrong on the live site**, nobody gets a broken mix: devices refuse the new version and stay on their old one until the list is right.
+- **New versions**: opening the app online brings the new version in by itself. If you have already started using the page, it offers **Update now** instead, but not during a workout, while editing cases, or while another ECGainz tab is open.
+- **To switch offline use off**, set `OFF` to `true` in `sw.js` and publish. Each device drops its copy the next time it opens the app online. **Never delete `sw.js`, and don't undo offline use with a plain revert**: devices that already have it would stay on their old version.
+- On localhost it is off, so your edits always show.
+- On iPhone, iPad and Safari on a Mac, the installed app keeps its own packs and progress, apart from Safari. Move them with a backup.
+
 ## Words and decisions
 
 - `CONTEXT.md`: the glossary (pack, case, override, reconcile, ...).
