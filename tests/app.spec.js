@@ -762,3 +762,193 @@ test("findings that add up to another count either way, and the feedback says wh
   await expect(page.locator("#stage table")).toContainText("You entered: Right bundle-branch block + Left posterior fascicular block, which together make this");
   expect(errors).toEqual([]);
 });
+
+// Reads a CSV file back into rows of cells (quotes, doubled quotes, commas and line breaks).
+function readCsv(text) {
+  const rows = [[""]]; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows[rows.length - 1];
+    if (q) { if (c === '"' && text[i + 1] === '"') { row[row.length - 1] += '"'; i++; } else if (c === '"') q = false; else row[row.length - 1] += c; }
+    else if (c === '"') q = true; else if (c === ",") row.push(""); else if (c === "\n") rows.push([""]); else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return rows.filter(r => r.length > 1);
+}
+async function exportCsv(page, testInfo) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#rvx").click()]);
+  expect(dl.suggestedFilename()).toMatch(/^ECGainz[ _]results[ _]\d{4}-\d\d-\d\d\.csv$/);
+  const file = testInfo.outputPath("r.csv"); await dl.saveAs(file);
+  const text = require("fs").readFileSync(file, "utf8"); expect(text.charCodeAt(0)).toBe(0xfeff);
+  const [head, ...rows] = readCsv(text.slice(1));
+  return { text, rows: rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]]))) };
+}
+
+test("export results: one row per attempt with what was missed and chosen, no notes, no formulas", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "Files download only on desktop (phones open the share sheet)");
+  const errors = await open(page);
+  await tab(page, "review"); await expect(page.locator("#rvx")).toHaveCount(0); // nothing to export yet
+  // Every title and first option tries to be a formula, as a pack from someone else might.
+  await importPack(page, makePack({ normal: 0, borderline: 0, cases: cs => cs.map(c => ({ ...c, title: "=1+1 " + c.title, decisions: c.decisions.map(d => ({ ...d, options: ["+Treat, now", ...d.options.slice(1)] })) })) }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  // First case: nothing entered, unsafe choice, a personal note. Second: the first option.
+  await page.locator("#cf").click(); await page.locator("#stage label.opt").nth(1).click(); await page.locator("#cd").click();
+  await page.locator("#pn").fill("PRIVATE NOTE"); await page.locator("#nx").click();
+  await doCase(page);
+  await tab(page, "review");
+  const one = await exportCsv(page, testInfo);
+  expect(one.rows).toHaveLength(2); expect(one.text).not.toContain("PRIVATE NOTE");
+  const [a, b] = one.rows;
+  expect(a["Case title"]).toMatch(/^'=1\+1 /); expect(a["Missed findings"]).toMatch(/ \(critical\)$/); expect(a["Findings entered"]).toBe("None");
+  expect(a["Next-step choice"]).toMatch(/^Discharge/); expect(a["Next-step result"]).toBe("Unsafe"); expect(a["Correct next step"]).toBe("'+Treat, now");
+  expect(a.Result).toBe("Critical miss"); expect(a["Score (%)"]).toBe("0"); expect(a.Record).toBe("Full");
+  expect(b["Next-step result"]).toBe("Correct"); expect(b["Score (%)"]).toBe("38"); // 6 of 16 points
+  await expect(page.locator("#rvxm")).toContainText("2 case attempts");
+
+  // Attempts saved before this feature: the same rows are worked out from the unchanged pack.
+  const strip = () => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("ecgainz.v1")); for (const c of Object.values(s.cards)) for (const h of c.hist) { delete h.rec; delete h.at; } localStorage.setItem("ecgainz.v1", JSON.stringify(s)); });
+  await strip(); await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1); await tab(page, "review");
+  const old = await exportCsv(page, testInfo);
+  expect(old.rows.map(r => r.Record)).toEqual(Array(2).fill("Full (worked out from the pack)"));
+  const same = r => ({ ...r, Record: "", Time: "" }); expect(old.rows.map(same)).toEqual(one.rows.map(same));
+  // With the pack gone, only what was saved is given.
+  await tab(page, "packs"); await page.locator("button[data-rm]").click(); await page.locator("button[data-rmyes]").click();
+  await tab(page, "review"); await expect(page.locator("#rvpacks")).toContainText("Pack no longer on this device");
+  const gone = (await exportCsv(page, testInfo)).rows[0];
+  expect(gone["Missed findings"]).toMatch(/\(critical\); others not recorded$/); expect(gone["Next-step choice"]).toBe("Not recorded"); expect(gone["Case title"]).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("Review stats: weak topics first, honest about small numbers, and topics for one pack", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ id: "pack-a", title: "Pack A", tag: "a" })); await importPack(page, makePack({ id: "pack-b", title: "Pack B", tag: "b" }));
+  // Made-up history. Pack A: 10 rhythm tries (5 failed, then 5 clean). Pack B: 5 AV conduction tries, all failed, and 2 normal ones, clean.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("ecgainz.v1")); let i = 0;
+    const add = (uid, ok, topic) => { const h = { day: 0, verdict: ok ? "pass" : "fail", pct: ok ? 100 : 0, entered: [], answers: {}, secs: ++i, packVersion: 1, topics: { [topic]: [ok ? 10 : 0, 10] }, fails: [], over: [] };
+      (s.cards[uid] ??= { box: 0, due: 0, hist: [] }).hist.push(h); if (i % 5 === 1) s.sessions.push({ wk: s.sessions.length + 1, day: 0, at: Date.now(), planned: 5, results: [] });
+      s.sessions[s.sessions.length - 1].results.push({ uid, verdict: h.verdict, pct: h.pct, secs: h.secs, entered: [], answers: {}, due: 0 }); };
+    for (let k = 0; k < 10; k++) add("pack-a/aa1", k >= 5, "Rhythm");
+    for (let k = 0; k < 5; k++) add("pack-b/ba3", false, "AV conduction");
+    for (let k = 0; k < 2; k++) add("pack-b/bn1", true, "Normal and borderline");
+    localStorage.setItem("ecgainz.v1", JSON.stringify(s));
+  });
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1); await tab(page, "review");
+  const rows = page.locator("#rvtl .stats li");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("AV conduction"); await expect(rows.nth(0)).toContainText("0%"); await expect(rows.nth(0)).toContainText("Too early to compare: needs 10 tries · 5 tries, 1 case"); await expect(rows.nth(0)).toContainText("1 failed last time");
+  await expect(rows.nth(1)).toContainText("Rhythm"); await expect(rows.nth(1)).toContainText("100%"); await expect(rows.nth(1)).toContainText("Improving, was 0%"); await expect(rows.nth(1)).toContainText("last 5 of 10 tries, 1 case");
+  await expect(rows.nth(2)).toContainText("Too few tries to score"); await expect(rows.nth(2)).not.toContainText("%");
+  await expect(page.locator("#rvtl .weak")).toHaveText("Work on next: AV conduction (0%)");
+  // 17 tries: the last 8 (1 clean rhythm, 5 failed, 2 clean) against the 8 before (4 failed, 4 clean).
+  await expect(page.locator("#rvimp .kpi").nth(0)).toContainText("3/8 clean"); await expect(page.locator("#rvimp .kpi").nth(0)).toContainText("No clear change, was 4 of 8");
+  await expect(page.locator("#rvimp .kpi").nth(1)).toContainText("Too early to compare: needs 10 tries");
+  await expect(page.locator("#rvpacks li").nth(0)).toContainText("Improving, was 0 of 5"); await expect(page.locator("#rvpacks li").nth(1)).toContainText("2 of 10 cases tried, 1 clean last time");
+  await page.locator("#rvps").selectOption("pack-a");
+  await expect(rows).toHaveCount(1); await expect(rows).toContainText("Rhythm"); await expect(page.locator("#rvtl")).toContainText("Not tried yet: AV conduction, Normal and borderline");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+/* ---------- choosing what to practise ---------- */
+const state = page => page.evaluate(() => JSON.parse(localStorage.getItem("ecgainz.v1")));
+// Puts made-up history in place: cards { uid: [box, due, verdicts, topic] }, on today's day number `day`.
+async function setHistory(page, cards, day = 10) {
+  await page.evaluate(({ cards, day }) => {
+    const s = JSON.parse(localStorage.getItem("ecgainz.v1")); Object.assign(s, { cards: {}, sessions: [], wk: 0, nbNext: 1, open: null, dayOff: day, day }); let i = 0;
+    for (const [uid, [box, due, vs, topic]] of Object.entries(cards)) s.cards[uid] = { box, due, hist: vs.map(v => ({ day: day - 5, verdict: v, pct: v === "pass" ? 100 : 0, entered: [], answers: {}, secs: ++i, packVersion: 1, topics: { [topic]: [v === "pass" ? 10 : 0, 10] }, fails: [], over: [] })) };
+    localStorage.setItem("ecgainz.v1", JSON.stringify(s));
+  }, { cards, day });
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+}
+const F = "fail", OK = "pass", RH = "Rhythm", AV = "AV conduction";
+
+test("choose what to practise: with no history only topics can be chosen, and a small topic gives a short workout", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack()); await tab(page, "workout"); // AV conduction: ta3 and ta4
+  await expect(page.locator("#go")).toBeVisible();
+  await expect(page.locator("#pkweak")).toBeDisabled(); await expect(page.locator("#pkweakd")).toContainText("Not known yet. A topic needs 5 tries");
+  await expect(page.locator("#pkfail")).toBeDisabled(); await expect(page.locator("#pkfaild")).toContainText("None right now");
+  await expect(page.locator("#pktopic")).toBeDisabled();
+  await page.locator("#pkt").selectOption(AV);
+  await expect(page.locator("#pktopicd")).toHaveText("2 cases: 2 new. This workout will have 2 ECGs.");
+  const nb = (await state(page)).nbNext;
+  await page.locator("#pktopic").click();
+  await expect(page.locator(".casehead")).toContainText("Case 1 of 2");
+  await expect(page.locator("#v-workout")).not.toContainText(AV); // the case doesn't name the topic
+  for (let k = 0; k < 2; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await expect(page.locator("#v-workout .lead")).toContainText("Topic: AV conduction. Workout 1");
+  const s = await state(page);
+  expect(s.sessions[0].results.map(x => x.uid).sort()).toEqual(["test-pack/ta3", "test-pack/ta4"]); expect(s.sessions[0].focus).toEqual({ kind: "topic", topics: [AV] });
+  expect(s.nbNext - s.wk).toBe(nb); expect(s.open).toBe(null);
+  // Both were critical misses, so they are now the failed cases.
+  await page.locator("#again").click();
+  await expect(page.locator("#pkfaild")).toContainText("2 cases with a critical miss last time"); await page.locator("#pkfail").click();
+  await expect(page.locator(".casehead")).toContainText("Case 1 of 2"); await doCase(page);
+  expect((await state(page)).sessions[1].results[0].uid).toMatch(/ta[34]$/);
+  await tab(page, "review"); await expect(page.locator("#v-review .hrow").nth(0)).toContainText("Failed cases"); await expect(page.locator("#v-review .hrow").nth(1)).toContainText("Topic: AV conduction");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("choose what to practise: weak areas match Review, failed cases are the ones failed last time, and switched-off packs stay out", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ id: "pack-a", title: "Pack A", tag: "a" })); await importPack(page, makePack({ id: "pack-b", title: "Pack B", tag: "b", abnormal: 2, normal: 0, borderline: 0 }));
+  // AV conduction 0% of 5 (weak). Rhythm 5 of 6 (not weak). bb1: failed once, clean since.
+  await setHistory(page, { "pack-a/aa3": [0, 5, [F, F, F, F, F], AV], "pack-a/aa1": [5, 60, [OK, OK, OK, OK], RH], "pack-b/ba1": [1, 12, [F, OK], RH], "pack-b/ba2": [0, 5, [F], "Other"] });
+  await expect(page.locator("#pkweakd")).toContainText("AV conduction (0%). 2 cases: 1 new, 1 due.");
+  await expect(page.locator("#pkfaild")).toContainText("2 cases with a critical miss last time.");
+  await tab(page, "review"); await expect(page.locator("#rvtl .weak")).toHaveText("Work on next: AV conduction (0%)");
+  await tab(page, "packs"); await page.locator('input[data-on="pack-b"]').uncheck(); await tab(page, "workout");
+  await expect(page.locator("#pkfaild")).toContainText("1 case with a critical miss last time. This workout will have 1 ECG.");
+  await tab(page, "packs"); await page.locator('input[data-on="pack-b"]').check(); await page.locator('input[data-on="pack-a"]').uncheck(); await tab(page, "workout");
+  await expect(page.locator("#pkweak")).toBeDisabled(); await expect(page.locator("#pkweakd")).toContainText("AV conduction (0%): no cases in the packs switched on");
+  await expect(page.locator("#pkt option")).toHaveText(["Choose a topic", "Rhythm (2)"]);
+  await tab(page, "packs"); await page.locator('input[data-on="pack-a"]').check(); await tab(page, "workout");
+  await page.locator("#pkweak").click();
+  await expect(page.locator(".casehead")).toContainText("Case 1 of 2");
+  expect((await state(page)).open.q.sort()).toEqual(["pack-a/aa3", "pack-a/aa4"]);
+  expect(errors).toEqual([]);
+});
+
+test("practising a case before it's due: its date never moves, and a miss shows under failed cases", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  const uid = "test-pack/ta1", cd = async () => { const { box, due } = (await state(page)).cards[uid]; return [box, due]; };
+  await setHistory(page, { [uid]: [3, 15, [OK], RH] });
+  const once = async clean => {
+    await page.locator("#pkt").selectOption(RH); await expect(page.locator("#pktopicd")).toContainText("1 case: 1 not due yet"); await page.locator("#pktopic").click();
+    if (clean) { await page.locator("#fi").fill("Ventricular tachycardia"); await page.locator("#fi").press("Enter"); }
+    await doCase(page); await expect(page.locator(".verdict")).toContainText(clean ? "Clean case" : "Critical miss"); await page.locator("#nx").click(); await page.locator("#again").click();
+  };
+  await once(true); expect(await cd()).toEqual([3, 15]);
+  await once(true); expect(await cd()).toEqual([3, 15]);
+  await once(false); expect(await cd()).toEqual([3, 15]);
+  await expect(page.locator("#pkfaild")).toContainText("1 case with a critical miss last time");
+  expect(errors).toEqual([]);
+});
+
+test("a workout can be stopped and carried on, also after a reload, and is dropped the next day or when its cases are gone", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ normal: 0, borderline: 0 })); await tab(page, "workout");
+  await page.locator("#pkt").selectOption(RH); await page.locator("#pktopic").click(); // 5 rhythm cases
+  await doCase(page); await page.locator("#nx").click(); await doCase(page);
+  const before = await state(page); expect(before.open.i).toBe(2);
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+  await expect(page.locator(".unf")).toContainText("Workout 1 isn't finished. 2 done, 3 to go. Topic: Rhythm.");
+  await page.locator("#carry").click(); await expect(page.locator(".casehead")).toContainText("Case 3 of 5"); await expect(page.locator(".ctally")).toContainText("2 critical misses");
+  await doCase(page); await page.locator("#stopw").click();
+  await expect(page.locator(".unf")).toContainText("3 done, 2 to go"); await page.locator("#carry").click();
+  for (let k = 0; k < 2; k++) { await doCase(page); await page.locator("#nx").click(); }
+  await expect(page.getByRole("heading", { name: "Workout done" })).toBeVisible(); await expect(page.locator("#v-workout ol.sess > li")).toHaveCount(5);
+  const s = await state(page); expect(s.sessions).toHaveLength(1); expect(s.sessions[0].results.map(x => x.uid)).toEqual(before.open.q); expect(s.sessions[0].results[0]).toEqual(before.sessions[0].results[0]);
+  expect(Object.values(s.cards).every(c => c.hist.length === 1)).toBe(true);
+  await page.locator("#again").click(); await expect(page.locator(".unf")).toHaveCount(0);
+  // Stopped before the first case is finished: still carried on, and nothing is logged twice.
+  await page.locator("#go").click(); await page.locator("#stopw").click(); await expect(page.locator(".unf")).toContainText("Workout 2 isn't finished. 0 done, 5 to go.");
+  await page.locator("#carry").click(); await doCase(page); expect((await state(page)).sessions).toHaveLength(2); await page.locator("#stopw").click();
+  // With its pack switched off it isn't offered; the next day it's gone for good.
+  await tab(page, "packs"); await page.locator("input[data-on]").uncheck(); await tab(page, "workout"); await expect(page.locator(".unf")).toHaveCount(0);
+  await tab(page, "packs"); await page.locator("input[data-on]").check(); await tab(page, "workout"); await expect(page.locator(".unf")).toHaveCount(1);
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("ecgainz.v1")); s.dayOff++; localStorage.setItem("ecgainz.v1", JSON.stringify(s)); });
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1); await expect(page.locator("#go")).toBeVisible(); await expect(page.locator(".unf")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

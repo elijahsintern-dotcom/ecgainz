@@ -83,12 +83,23 @@ A planned trial with learners P01-P10, which has not started (as of 2026-12-18).
 A session of a few **Cases** chosen from whichever imported **Packs** the user has switched on.
 _Avoid_: rep, quiz
 
+**Chosen workout**:
+A **Workout** the user points at one topic, at weak areas or at failed cases, instead of letting the app pick. The **Case mix** does not apply. "Weak" means what Review means by it (5 or more tries, under 80%); "failed" means the latest attempt was a critical miss.
+_Avoid_: drill, custom session
+
+**Early attempt**:
+An attempt on a **Case** before it is due. It counts in **Learner history** but never changes the schedule, whatever the result.
+
 **Personal note**:
 A user's private note on one **Case**, written after answering and shown each time the Case comes back. Part of a **Backup**; never part of an **Export**.
 _Avoid_: comment, annotation
 
 **Learner history**:
 One record of every attempt across all **Packs**, which drives spaced repetition and Review (broken down by **Pack** and by topic).
+
+**Results file**:
+A spreadsheet file (CSV) with one row per attempt, saved from Review for the user to analyse or hand in. Never includes **Personal notes**.
+_Avoid_: export (that means a **Pack**), report
 
 **Scoring rules**:
 Fixed and the same for every **Pack** (e.g. a missed critical **Finding** fails the **Case**), so results mean the same thing everywhere.
