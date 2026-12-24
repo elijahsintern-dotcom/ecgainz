@@ -234,10 +234,73 @@ test("matcher: several findings in one line are each read, or none are", () => {
   assert.deepEqual(ids("sinus rhythm, LBBB"), ["M104", "M20"]);
   assert.deepEqual(ids("AF with LBBB"), ["M104", "M50"]);
   assert.deepEqual(ids("RBBB, LAFB and first degree AV block"), ["M101", "M106", "M82"]);
-  assert.deepEqual(ids("RBBB + LAFB"), ["M101", "M106", "X16"]);
+  assert.deepEqual(ids("RBBB + LAFB"), ["M101", "M106"]); assert.deepEqual(ids("RBBB LPFB"), ["M102", "M106"]); assert.equal(ids("bifascicular block"), null);
   assert.deepEqual(ids("normal ECG, sinus rhythm"), ["M1", "M20"]);
-  for (const t of ["LBBB", "flutter with 2:1 block", "LVH with strain", "AF with RVR", "ST elevation in II, III and aVF", "no AF, LBBB", "LBBB, no AF", "sinus rhythm without LBBB", "diffuse ST elevation with ST depression in aVR", "anterior and inferior STEMI"]) assert.equal(ids(t), null, t);
+  for (const t of ["LBBB", "flutter with 2:1 block", "LVH with strain", "AF with RVR", "ST elevation in II, III and aVF", "no AF, LBBB", "LBBB, no AF", "sinus rhythm without LBBB", "diffuse ST elevation with ST depression in aVR", "anterior and lateral ST depression", "anterolateral T wave inversion"]) assert.equal(ids(t), null, t);
   assert.match(M.matchList(IDX, "LBBB, blah").hint, /"blah" wasn't recognised/);
+});
+
+test("matcher: one word or phrase for two infarcts is read as both, with the same age", () => {
+  const ids = t => M.matchList(IDX, t)?.ids?.slice().sort().join() || null;
+  for (const t of ["anterolateral MI", "old anterolateral MI", "antero-lateral infarct", "anteriolateral MI", "anterior and lateral MI", "old anterior, lateral MI", "anterolateral Q waves"]) assert.equal(ids(t), "M160,M163", t);
+  assert.equal(ids("inferoposterior MI"), "M161,M162"); assert.equal(ids("biatrial enlargement"), "M140,M141");
+  assert.equal(ids("anterior and inferior STEMI"), "X01,X04"); assert.equal(ids("acute anterior and inferior MI"), "X01,X04");
+  assert.equal(ids("acute anterior and old inferior MI"), "M161,X01"); assert.equal(ids("inferoposterolateral STEMI"), "X04,X05,X06");
+  assert.equal(ids("RBBB, old anterior and lateral MI"), "M106,M160,M163");
+  assert.equal(M.match(IDX, "anterolateral STEMI").id, "X08"); // has its own finding, so it stays one
+  for (const t of ["anterolateral", "interolateral MI", "anterior and lateral", "no anterolateral MI", "anterolateral ST depression", "anterolateral ischaemia", "old anterior and inferior STEMI"]) assert.equal(ids(t), null, t);
+});
+
+const X = require("../combos.js");
+// What each finding says, worked out by hand and separately from the table: a finding may only follow from others that already say all of it.
+const SAYS = { M106: "rbbb", M101: "lafb fascicle", M102: "lpfb fascicle", X16: "rbbb fascicle", M104: "lbbb", M173: "lbbb mi", X07: "mi",
+  X01: "mi ant", X02: "mi antsept", X03: "mi extant", X04: "mi inf", X05: "mi lat", X06: "mi post", X08: "mi ant lat", X09: "mi inf lat", X10: "mi inf post",
+  M142: "lvh", M143: "rvh", M144: "lvh rvh", M153: "strain", M503: "lvh strain", M145: "stdev", M501: "stdev ste", M502: "stdev std", M147: "twave", M146: "stdev twave", M180: "apace", M181: "vpace", M184: "apace vpace" };
+const says = id => (SAYS[id] || "only-" + id).split(" ");
+
+test("combinations: every pair and triple of findings gives exactly what it adds up to, and nothing else", () => {
+  const all = FINDINGS.map(f => f.id), mine = Object.keys(SAYS), sets = [];
+  for (const c of X.COMBOS) for (const id of [c.whole, ...c.parts.flat()]) assert.ok(all.includes(id) && SAYS[id], id);
+  all.forEach((a, i) => { sets.push([a]); for (let j = i + 1; j < all.length; j++) sets.push([a, all[j]]); });
+  mine.forEach((a, i) => mine.slice(i + 1).forEach((b, j) => mine.slice(i + j + 2).forEach(c => sets.push([a, b, c]))));
+  for (const s of sets) {
+    const got = X.derive(s), said = new Set(s.flatMap(says));
+    for (const id of got.keys()) { assert.ok(says(id).every(w => said.has(w)), `${s} must not give ${id}`); assert.ok(got.get(id).via.length && got.get(id).via.every(v => s.includes(v))); }
+    for (const c of X.COMBOS) {
+      if (says(c.whole).every(w => said.has(w))) assert.ok(s.includes(c.whole) || got.has(c.whole), `${s} should give ${c.whole}`);
+      if (c.splits && s.includes(c.whole)) for (const p of c.parts) assert.ok(p.some(x => s.includes(x) || got.has(x)), `${s} should give ${p}`);
+    }
+  }
+});
+
+test("combinations: marks are the same whichever way round, never doubled, never for one part alone", () => {
+  const item = (accept, partial = []) => ({ accept: [].concat(accept), partial });
+  const run = (key, entered, ok = []) => { const g = X.grade(key, ok, entered); return g.items.map(i => i.st).join() + g.extras.filter(x => !x.ok).map(x => " " + x.id).join(""); };
+  for (const c of X.COMBOS) {
+    const forms = c.parts.reduce((s, p) => s.flatMap(a => p.map(b => [...a, b])), [[]]);
+    for (const parts of forms) {
+      assert.equal(run([item(c.whole)], parts), "ok", `${parts} earns ${c.whole}`);                       // nothing left over as an over-call
+      assert.equal(run([item(c.whole)], [...parts, c.whole]), "ok");
+      for (const p of parts) assert.equal(run([item(c.whole)], [p]), "miss " + p, `${p} alone doesn't earn ${c.whole}`);
+      assert.equal(run(parts.map(p => item(p)), [...parts, c.whole]), parts.map(() => "ok").join());      // naming the whole as well isn't an over-call
+      if (c.splits && parts.every((p, i) => p === c.parts[i][0])) {
+        assert.equal(run(parts.map(p => item(p)), [c.whole]), parts.map(() => "ok").join(), `${c.whole} earns ${parts}`);
+        parts.forEach((p, i) => { const other = parts[1 - i];
+          assert.equal(run([item(p)], [c.whole]), "ok " + other);                                         // the half that isn't on the ECG still counts against you
+          assert.equal(run([item(p)], [c.whole]), run([item(p)], parts)); });
+      }
+    }
+  }
+  assert.equal(run([item("M106"), item(["M101", "M102"])], ["X16"]), "miss,miss");                        // bifascicular block doesn't say which fascicle
+  assert.equal(run([item(["M106", "X16"]), item(["M102", "X16"])], ["M106", "M101"]), "ok,miss M101");    // the wrong fascicle isn't rescued by adding up to X16
+  assert.equal(run([item("X16")], ["M105", "M101"]), "miss M105 M101");                                   // incomplete RBBB doesn't count
+  assert.equal(run([item("X08")], ["X01", "M163"]), "miss X01 M163");                                     // an acute and an old infarct don't join
+  assert.equal(run([item("X04", ["X09"])], ["X09"]), "part");                                            // the answer's own half credit stands
+  assert.equal(run([item("X05"), item("X04")], ["X08"]), "ok,miss X01");
+  assert.equal(run([item("X09", ["X05"])], ["X05"]), "part");
+  assert.equal(run([item("X10")], ["X09", "X06"]), "ok X05");
+  assert.equal(run([item("M144")], ["M503", "M143"]), "ok M153");
+  const g = X.grade([item("X16")], [], ["M106", "M102"]).items[0]; assert.deepEqual([g.how, g.via], ["join", ["M106", "M102"]]);
 });
 
 test("matcher: suggestions appear after two letters and are capped at six", () => {
