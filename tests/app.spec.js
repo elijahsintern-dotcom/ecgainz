@@ -704,3 +704,14 @@ test("restoring a newer backup of a pack you're still making adds the cases this
   await expect(page.locator(".pk")).toContainText("3 cases");
   expect(errors).toEqual([]);
 });
+
+test("several findings typed in one line are added together", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  await page.locator("#fi").fill("sinus rhythm, LBBB + AF"); await page.locator("#fi").press("Enter");
+  await expect(page.locator("#chips li")).toHaveCount(3); await expect(page.locator("#fm")).toContainText("Left bundle-branch block, Atrial fibrillation");
+  await page.locator("#fi").fill("RBBB, blah"); await page.locator("#fi").press("Enter");
+  await expect(page.locator("#fm")).toContainText('"blah" wasn\'t recognised'); await expect(page.locator("#chips li")).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
