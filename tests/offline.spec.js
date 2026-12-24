@@ -164,7 +164,8 @@ test("switching offline use off drops the copy, goes back to the website, and ke
   await open(page); await kept(page); await importPack(page); await workout(page);
   site.release("9.9", false); site.edit("sw.js", "const OFF = false", "const OFF = true");
   await page.goto(site.url); await loaded(page);
-  await expect.poll(() => page.evaluate(() => caches.keys()), { timeout: 30000 }).toEqual([]);
+  // An untouched page may reload itself once here, as for any new version.
+  await expect.poll(() => page.evaluate(() => caches.keys()).catch(() => "reloading"), { timeout: 30000 }).toEqual([]);
   await page.reload(); await loaded(page); // a reload, because the browser itself may reuse a page for 10 minutes
   expect(await version(page)).toBe("v9.9"); // straight from the website, though the offline list was never updated
   await expect(page.locator("#v-workout")).toContainText("1 workout done");
