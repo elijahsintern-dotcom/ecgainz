@@ -90,6 +90,10 @@ _Avoid_: comment, annotation
 **Learner history**:
 One record of every attempt across all **Packs**, which drives spaced repetition and Review (broken down by **Pack** and by topic).
 
+**Results file**:
+A spreadsheet file (CSV) with one row per attempt, saved from Review for the user to analyse or hand in. Never includes **Personal notes**.
+_Avoid_: export (that means a **Pack**), report
+
 **Scoring rules**:
 Fixed and the same for every **Pack** (e.g. a missed critical **Finding** fails the **Case**), so results mean the same thing everywhere.
 
