@@ -59,7 +59,7 @@
         if (typeof c.answerImage !== "string" || !(/^images\/[^/]+$/.test(c.answerImage) && IMAGE_TYPES[ext(c.answerImage)])) E(`${w}: answerImage must be images/<name>.jpg, .png or .webp.`);
         else if (files && !files.has(c.answerImage)) E(`${w}: ${c.answerImage} is missing from the pack file.`);
       }
-      if (!Array.isArray(c.key) || !c.key.length) E(`${w}: empty answer key.`);
+      if (!Array.isArray(c.key) || !c.key.length) E(`${w}: add at least one finding.`);
       else {
         const seen = new Set();
         for (const it of c.key) {

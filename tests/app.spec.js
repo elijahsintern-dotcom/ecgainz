@@ -313,7 +313,7 @@ test("key edits: save, use in feedback, refuse a broken key, and go back to the 
   await page.locator("button[data-del='0']").click();
   await page.locator("#ksave").click();
   await expect(page.locator("#kmsg")).toContainText("Not saved");
-  await page.locator(".klist button").first().click(); // drop the draft
+  await page.locator(".klist button").first().click(); await page.locator(".klist button").first().click(); // drop the draft: the first press warns
   await page.locator("select[data-tier='0']").selectOption("I");
   await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#kai").press("Enter");
   await page.locator("#ksave").click();
@@ -427,13 +427,29 @@ test("make a pack: cut cases from a picture and a PDF, write keys, save the pack
   // Saving with no key says what's missing.
   await page.locator("#mk-label").fill("ECG 1"); await page.locator("#mk-title").fill("Ventricular tachycardia"); await page.locator("#mk-stem").fill("Palpitations and dizziness.");
   await page.locator("#mksave").click();
-  await expect(page.locator(".mkform")).toContainText("empty answer key");
+  await expect(page.locator(".mkform")).toContainText("add at least one finding");
   await page.locator("#mk-find").fill("ventricular tachycardia"); await page.locator("#mk-find").press("Enter");
   await expect(page.locator(".mkform .chips li")).toHaveCount(1);
   await page.locator("#mk-notes").fill("Broad complexes, regular.\nAV dissociation.");
   await page.locator("#mksave").click();
   await expect(page.locator("#mkmsg")).toContainText("Saved ECG 1. 1 case in Ward ECGs");
   await expect(page.locator(".mkthumbs figure")).toHaveCount(0);
+
+  // Skipping the first option box keeps the right answer right; text left in the findings box is pointed out.
+  await drawBox(page, 0.1, 0.1, 0.9, 0.8); await page.locator("#mkuse").click();
+  await page.locator("#mk-label").fill("ECG 0"); await page.locator("#mk-title").fill("VT again"); await page.locator("#mk-stem").fill("Palpitations.");
+  await page.locator("#mk-find").fill("VT"); await page.locator("#mk-find").press("Enter");
+  await page.locator(".mkform summary").click(); await page.locator("#mk-q").fill("Next?");
+  await page.locator("input[data-mko='1']").fill("Right one"); await page.locator("input[data-mko='2']").fill("Wrong one");
+  await page.locator("#mk-find").fill("sinus rhythm"); await page.locator("#mksave").click();
+  await expect(page.locator(".mkform")).toContainText("The option marked as right is blank"); await expect(page.locator(".mkform")).toContainText('"sinus rhythm" is typed but not added');
+  await page.locator("input[name=mk-ans]").nth(1).check(); await page.locator("#mksave").click();
+  await expect(page.locator("#mkmsg")).toContainText("Saved ECG 0");
+  expect(await page.evaluate(() => new Promise(res => { const o = indexedDB.open("ecgainz"); o.onsuccess = () => { const g = o.result.transaction("packs").objectStore("packs").getAll(); g.onsuccess = () => { o.result.close(); const d = g.result[0].cases[1].decisions[0]; res(d.options[d.answer]); }; }; }))).toBe("Right one");
+  await tab(page, "keys"); await page.locator(".klist button").nth(1).click(); await page.locator("#kdel").click(); await page.locator("#kdelyes").click(); await expect(page.locator("#kmsg")).toContainText("Deleted");
+  await tab(page, "packs"); await page.locator("button[data-mk]").click();
+  await page.locator("#mkf").setInputFiles([{ name: "scan.png", mimeType: "image/png", buffer: png() }, { name: "book.pdf", mimeType: "application/pdf", buffer: pdf() }]);
+  await expect(page.locator("#mkimg")).toBeVisible();
 
   // A PDF page: ECG and answer page from the same page, plus a next-step question.
   await page.locator("#mknext").click();
@@ -614,5 +630,77 @@ test("clear data: progress only, packs only, or everything", async ({ page }) =>
   await page.locator("button[data-clr=all]").click(); await page.locator("#clyes").click();
   await expect(page.locator(".pk")).toHaveCount(0);
   s = await st(); expect(s.sessions).toEqual([]); expect(s.overrides).toEqual({}); expect(s.pnotes).toEqual({});
+  expect(errors).toEqual([]);
+});
+
+test("a finding typed but not added still counts when you commit; one that can't be read stops you", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "workout"); await page.locator("#go").click();
+  await page.locator("#fi").fill("heart block"); await page.locator("#fi").press("Escape"); await page.locator("#cf").click();
+  await expect(page.locator("#fm")).toContainText("Say which kind of block");
+  await expect(page.locator("#fi")).toHaveValue("heart block");
+  await page.locator("#fi").fill("no VT"); await page.locator("#fi").press("Enter");
+  await expect(page.locator("#fm")).toContainText("absent"); await expect(page.locator("#chips li")).toHaveCount(0);
+  await page.locator("#fi").fill("ventricular tachycardia"); await page.locator("#fi").press("Escape"); await page.locator("#cf").click();
+  await expect(page.locator("#stage")).toContainText("Findings locked: Ventricular tachycardia");
+  await page.locator("label.opt").first().click(); await page.locator("#cd").click();
+  await expect(page.locator(".verdict")).toContainText("Clean case");
+  expect(errors).toEqual([]);
+});
+
+test("a pack of only normal ECGs still gives a workout", async ({ page }) => {
+  await open(page);
+  await importPack(page, makePack({ abnormal: 0, normal: 2, borderline: 1 }));
+  await tab(page, "workout");
+  await expect(page.locator(".count")).toContainText("3");
+  await page.locator("#go").click(); await expect(page.locator(".casehead")).toContainText("Case 1 of 3");
+});
+
+test("editing a case, importing or switching a pack off half-way doesn't lose the workout", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 4, normal: 0, borderline: 0 }));
+  await importPack(page, makePack({ id: "two", title: "Second pack", tag: "u", abnormal: 1, normal: 0, borderline: 0 }));
+  await tab(page, "workout"); await page.locator("#go").click(); await doCase(page);
+  await page.locator("#edk").click(); await page.locator("#kt-title").fill("My title"); await page.locator("#ksave").click();
+  await expect(page.locator("#kmsg")).toContainText("Saved");
+  await tab(page, "workout");
+  await expect(page.locator(".casehead")).toContainText("Case 1 of 5"); await expect(page.locator("#stage")).toContainText("My title");
+  await page.locator("#nx").click(); await expect(page.locator(".casehead")).toContainText("Case 2 of 5");
+  await importPack(page, makePack({ id: "three", title: "Third pack", tag: "v" }));
+  await tab(page, "workout"); await expect(page.locator(".casehead")).toContainText("Case 2 of 5");
+  // Switched off while its case may be open: either that case ends the workout, or it drops out of what's left.
+  const open2 = await page.locator(".ecgbar").innerText();
+  await tab(page, "packs"); await page.locator("input[data-on=two]").uncheck(); await tab(page, "workout");
+  if (/Second pack/.test(open2)) await expect(page.locator("#go")).toBeVisible();
+  else { const first = await page.evaluate(() => JSON.parse(localStorage["ecgainz.v1"]).sessions[0].results[0].uid); await expect(page.locator(".casehead")).toContainText(first.startsWith("two/") ? "Case 2 of 5" : "Case 2 of 4"); }
+  expect(errors).toEqual([]);
+});
+
+test("Cases: unsaved changes warn before you leave, and blank options are refused", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 3, normal: 0, borderline: 0 }));
+  await tab(page, "keys");
+  await page.locator("#kt-title").fill("Changed");
+  const other = page.locator(".klist button").nth(1);
+  await other.click();
+  await expect(page.locator("#kmsg")).toContainText("unsaved changes"); await expect(page.locator("#kt-title")).toHaveValue("Changed");
+  await other.click();
+  await expect(page.locator("#kt-title")).not.toHaveValue("Changed"); await expect(other).toHaveAttribute("aria-current", "true");
+  await page.locator("button[data-addopt]").first().click(); await page.locator("#kai").fill("atrial fibrillation"); await page.locator("#ksave").click();
+  await expect(page.locator(".kcase")).toContainText("Question 1 has a blank option");
+  await expect(page.locator(".kcase")).toContainText('"atrial fibrillation" is typed but not added');
+  expect(errors).toEqual([]);
+});
+
+test("restoring a newer backup of a pack you're still making adds the cases this device is missing", async ({ page }) => {
+  const BK = require("../backup.js"), P = require("../pack.js"), F = require("../fflate.min.js"), CORE = require("../findings.js");
+  const errors = await open(page), own = n => ({ ...P.read(new Uint8Array(makePack({ id: "mine", title: "My pack", abnormal: n, normal: 0, borderline: 0 })), F, CORE).pack, own: true });
+  const file = n => ({ name: "b.ecgbackup", mimeType: "application/zip", buffer: Buffer.from(BK.make({ cards: {}, sessions: [] }, { mine: own(n) }, true, F, P)) });
+  await tab(page, "packs");
+  await page.locator("#bkf").setInputFiles(file(1)); await expect(page.locator(".pk")).toContainText("1 case (");
+  await page.locator("#bkf").setInputFiles(file(3));
+  await expect(page.locator("#v-packs")).toContainText("Added 2 cases from the backup to My pack");
+  await expect(page.locator(".pk")).toContainText("3 cases");
   expect(errors).toEqual([]);
 });
