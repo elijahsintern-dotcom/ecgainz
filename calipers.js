@@ -87,7 +87,7 @@
       layer.append(bar, L.a, L.b, K.a, K.b, label);
       panel.innerHTML = `<div class="calrow"><div class="seg" role="group" aria-label="What to measure"><button type="button" data-m="time" aria-pressed="${time()}">Interval</button><button type="button" data-m="volt" aria-pressed="${!time()}">Height</button></div>
         <output class="calout" aria-live="polite"></output></div>
-        <p class="small muted calnote">Drag the lines. ${matchMedia("(pointer:coarse)").matches ? "Tap" : "Click"} the ECG to move them there. Assumes ${S.speed} mm/s and ${S.gain} mm/mV.${drawn ? "" : ` <button type="button" class="linkb" data-rescale>Set the scale again</button>`}</p>`;
+        <p class="small muted calnote">Drag the lines. ${matchMedia("(pointer:coarse)").matches ? "Tap" : "Click"} the ECG to move them there. Zoom in for a finer reading. Assumes ${S.speed} mm/s and ${S.gain} mm/mV.${drawn ? "" : ` <button type="button" class="linkb" data-rescale>Set the scale again</button>`}</p>`;
       const out = panel.querySelector(".calout"), M = () => st.marks[st.mode], pc = (x, n) => (x / n * 100) + "%";
       const paint = () => {
         const m = M(), t = time(), r = measure(S, st.mode, m.a, m.b, drawn), lead = t ? "left" : "top", side = t ? "top" : "left";

@@ -66,7 +66,8 @@ test("a scan: the app outlines one large square, measures only once it's confirm
   await expect(panel.locator(".wide")).toContainText(/is (10|10\.0|9\.9) seconds wide/);
   await panel.getByRole("button", { name: "Yes, one large square" }).click();
   await lineTo(page, view, "a", 300 / 1500, touch); await lineTo(page, view, "b", 420 / 1500, touch); // 4 large squares
-  expect(await ms(panel)).toBe(800);
+  // Firefox and Safari report whole screen pixels only, so a dragged line can be one pixel out.
+  const pixel = 10000 / v.width; expect(Math.abs(await ms(panel) - 800)).toBeLessThanOrEqual(Math.max(10, pixel));
   // It's kept on reload, and asked again when the picture changes.
   await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
   await page.locator("#go").click(); ({ panel, view } = await calipers(page));
