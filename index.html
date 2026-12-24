@@ -655,7 +655,7 @@ function startCase() { W.cur = { stage: "find", entered: [], log: [], answers: {
 function renderFind(c) {
   const r = W.cur;
   $("stage").innerHTML = `<div class="card stage"><h3 class="label">Your findings</h3>
-    <p class="muted small hint">Enter every finding you see, one at a time or separated by commas. Some ECGs are normal; if so, enter "Normal ECG".</p>
+    <p class="muted small hint">Enter every finding you see, one at a time. Some ECGs are normal; if so, enter "Normal ECG".</p>
     <form class="entry" id="ef" autocomplete="off"><div class="combo"><label class="sr" for="fi">Finding</label>
       <input id="fi" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sg" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a finding" enterkeyhint="enter">
       <ul class="sugg" id="sg" role="listbox" aria-label="Suggestions" hidden></ul></div><button>Add</button></form>
@@ -689,12 +689,7 @@ function renderFind(c) {
   const enter = () => {
     if (sel >= 0 && opts[sel]) { add(opts[sel].id, opts[sel].statement, "picked"); return true; }
     const val = inp.value.trim(); if (!val) return true;
-    const m = M.match(IDX, val), many = M.matchList(IDX, val);
-    if (many && many.ids) {
-      for (const id of many.ids) add(id, stmt(id), "list");
-      fm.textContent = "Added: " + many.ids.map(stmt).join(", "); return true;
-    }
-    if (many) m.hint = many.hint;
+    const m = M.match(IDX, val);
     if (m.status === "ACCEPT") { add(m.id, m.statement, m.stage); return true; }
     r.log.push({ input: val, status: m.status, id: null, stage: m.stage, t: Date.now() - r.t0 });
     inp.classList.remove("bad"); void inp.offsetWidth; inp.classList.add("bad");
