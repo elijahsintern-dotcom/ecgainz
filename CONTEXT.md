@@ -51,6 +51,10 @@ _Avoid_: card, rep, question, item
 **Media**:
 How a **Case's** ECG is shown. Either a **Signal** (waveform data drawn by the app, e.g. PTB-XL) or an **Image** (a scan or photo, e.g. a book page). Both are first-class.
 
+**Scale**:
+How big one large square (5 mm) is in an **Image** case's picture, with its paper speed and gain. The app may suggest it, but only the user confirms it. It belongs to that exact picture and is kept like a setting: in a **Backup**, never in an **Export**.
+_Avoid_: calibration
+
 **Answer key**:
 The accepted interpretation of a **Case**: its **Findings** with a **Tier** each, an optional next-step question, and a teaching point.
 _Avoid_: key, solution, answer (when meaning the whole key)
