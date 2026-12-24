@@ -456,6 +456,7 @@ td.st{white-space:nowrap;font-weight:500}
      <tr><td><span class="tag tM">Minor</span></td><td class="num">+1 bonus</td><td>No penalty</td><td>No penalty</td></tr>
     </tbody></table></div>
    <p class="small muted">A close answer (e.g. "STEMI" without the territory) earns half points and avoids the fail.</p>
+   <p class="small muted">Findings that add up to another count either way: RBBB and LPFB earn a bifascicular block, and an anterolateral STEMI earns an anterior and a lateral one. One part alone doesn't earn the whole.</p>
    <h3 style="margin:18px 0 8px;font-size:19px">Next-step questions</h3>
    <div class="scroll"><table>
     <thead><tr><th>Weight</th><th>Points</th><th>If wrong</th></tr></thead>
@@ -489,6 +490,7 @@ td.st{white-space:nowrap;font-weight:500}
 <script src="fflate.min.js"></script>
 <script src="matcher.js"></script>
 <script src="findings.js"></script>
+<script src="combos.js"></script>
 <script src="pack.js"></script>
 <script src="backup.js"></script>
 <script src="results.js"></script>
@@ -498,7 +500,7 @@ td.st{white-space:nowrap;font-weight:500}
 <script>
 {
 /* ECGainz v0.7: one app, content from packs the user imports (CONTEXT.md, docs/adr/). */
-const C = window.ECGCalipers, M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, R = window.ECGResults, PR = window.ECGPractice, CORE = window.ECGAINZ_FINDINGS;
+const C = window.ECGCalipers, M = window.ECGMatcher, X = window.ECGCombos, P = window.ECGPack, B = window.ECGBackup, R = window.ECGResults, PR = window.ECGPractice, CORE = window.ECGAINZ_FINDINGS;
 const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
 const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
 const PER_WORKOUT = 5, WEAK_MAX = 2; // WEAK_MAX: as many weak topics as Review names
@@ -621,18 +623,15 @@ $("snd").onclick = () => { S.sound = !S.sound; save(); setSound(); if (S.sound) 
 /* ---------- scoring: the same rules for every pack ---------- */
 function scoreCase(c, entered, answers) {
   const nb = isNB(c);
-  const items = c.key.map(it => {
-    const full = entered.find(e => it.accept.includes(e)), half = !full && entered.find(e => it.partial.includes(e));
-    const pts = PTS[it.tier], max = it.tier === "M" ? 0 : pts;
-    const got = full ? pts : half ? (it.tier === "M" ? 0 : pts / 2) : 0;
-    return { ...it, st: full ? "ok" : half ? "part" : "miss", by: full || half || null, got, max };
+  const g = X.grade(c.key, c.extras_ok, entered); // what was entered against the answer, counting findings that add up to others
+  const items = c.key.map((it, i) => {
+    const r = g.items[i], pts = PTS[it.tier], max = it.tier === "M" ? 0 : pts;
+    return { ...it, ...r, got: r.st === "ok" ? pts : r.st === "part" && it.tier !== "M" ? pts / 2 : 0, max };
   });
-  const used = new Set(items.map(i => i.by).filter(Boolean));
-  const keyIds = new Set(c.key.flatMap(i => [...i.accept, ...i.partial]));
-  const extras = entered.filter(e => !used.has(e)).map(e => {
-    const f = FBY.get(e) || { tier: "M" }, ok = c.extras_ok.includes(e) || keyIds.has(e);
-    const over = ok ? null : f.tier === "C" ? (nb ? "fail" : "C") : (f.tier === "I" && nb ? "I" : null);
-    return { id: e, over, ok, pen: over === "C" ? OVERCALL.C : over === "I" ? OVERCALL.I : 0 };
+  const extras = g.extras.map(x => {
+    const f = FBY.get(x.id) || { tier: "M" };
+    const over = x.ok ? null : f.tier === "C" ? (nb ? "fail" : "C") : (f.tier === "I" && nb ? "I" : null);
+    return { ...x, over, pen: over === "C" ? OVERCALL.C : over === "I" ? OVERCALL.I : 0 };
   });
   const dec = c.decisions.map((d, i) => { const right = answers[i] === d.answer, unsafeChoice = !right && (d.unsafe || []).includes(answers[i]);
     return { ...d, chosen: answers[i], right, unsafeChoice, got: right ? DPTS[d.weight] : 0, max: DPTS[d.weight] }; });
@@ -933,8 +932,8 @@ function renderFeedback(c) {
    <div class="card"><p class="muted small" style="margin:0">${KINDNAME[c.kind]}, ${esc(c.pack.title)}${src.label ? `, ${esc(src.label)}` : ""}</p><h3 style="font-size:24px;margin:2px 0 0">${esc(c.title)}</h3>
     ${W.cur.edited ? `<p class="small keyedit" style="margin:6px 0 0"><span class="tag tM">Your edit</span> Scored with your own version of this case.</p>` : draft ? `<p class="small keydraft" style="margin:6px 0 0"><span class="tag tI">Draft answer</span> ${esc(statusText(c.status))}</p>` : ""}</div>
    <div class="card"><h3>Findings</h3><div class="scroll"><table class="stack"><thead><tr><th>Tier</th><th>Finding</th><th>Result</th><th>Points</th><th>Note</th></tr></thead><tbody>
-    ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" ? `<br><span class="small muted">You entered: ${esc(stmt(i.by))}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
-    ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">You entered this</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in the answer"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
+    ${sc.items.map(i => `<tr><td><span class="tag t${i.tier}">${TIERNAME[i.tier]}</span></td><td>${esc(stmt(i.id))}${i.st === "part" || i.how ? `<br><span class="small muted">You entered: ${esc(i.via.map(stmt).join(" + "))}${i.how === "join" ? ", which together make this" : i.how ? ", which includes this" : ""}</span>` : ""}</td><td class="st ${stx[stk(i)][0]}">${stx[stk(i)][1]}</td><td class="num">${i.tier === "M" ? (i.st === "ok" ? "+1" : "–") : `${i.got}/${i.max}`}</td><td class="small">${esc(i.note)}</td></tr>`).join("")}
+    ${sc.extras.map(x => { const f = FBY.get(x.id) || { tier: "M" }, o = x.over && ov[x.over]; return `<tr><td><span class="tag t${f.tier}">${TIERNAME[f.tier]}</span></td><td>${esc(stmt(x.id))}<br><span class="small muted">${x.from ? `Part of what you entered: ${esc(stmt(x.from))}` : "You entered this"}</span></td><td class="st ${o ? o[0] : "s-neu"}">${o ? o[1] : x.ok ? "Fair: not required" : "Not in the answer"}</td><td class="num">${x.over === "fail" ? "Fail" : x.pen ? "−" + x.pen : "0"}</td><td class="small">${o ? o[2] : "No penalty."}</td></tr>`; }).join("")}
    </tbody></table></div></div>
    ${sc.dec.length ? `<div class="card"><h3>Next steps</h3>${sc.dec.map(d => `<div class="dq"><h3>${esc(d.q)} <span class="tag ${d.weight === "critical" ? "tC" : d.weight === "high" ? "tI" : "tM"}">${WNAME[d.weight]}</span></h3>
      ${d.options.map((o, j) => `<div class="opt ${j === d.answer ? "right" : j === d.chosen ? "wrong" : ""}"><span>${j === d.answer ? "✓" : j === d.chosen ? "✗" : "·"}</span><span>${esc(o)}${j === d.chosen ? " <b>(your answer)</b>" : ""}${(d.unsafe || []).includes(j) ? ` <span class="tag tC">Unsafe</span>` : ""}</span></div>`).join("")}

@@ -744,6 +744,25 @@ test("several findings typed in one line are added together", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test("findings that add up to another count either way, and the feedback says why", async ({ page }) => {
+  const errors = await open(page);
+  await importPack(page, makePack({ abnormal: 1, normal: 0, borderline: 0 }));
+  const score = (key, entered) => page.evaluate(([key, entered]) => { const s = scoreCase({ kind: "abnormal", key: key.map(([id, tier]) => ({ id, tier, accept: [id], partial: [], note: "" })), extras_ok: [], decisions: [] }, entered, {}); return [s.verdict, s.earned, s.max]; }, [key, entered]);
+  expect(await score([["X16", "I"]], ["M106", "M102"])).toEqual(["pass", 4, 4]);
+  expect(await score([["X16", "I"]], ["M106"])).toEqual(["part", 0, 4]);
+  expect(await score([["X01", "C"], ["X05", "C"]], ["X08"])).toEqual(["pass", 20, 20]);
+  expect(await score([["X01", "C"]], ["X08"])).toEqual(["part", 5, 10]); // the lateral half is an over-call
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("ecgainz.v1") || "{}");
+    s.overrides = { "test-pack/ta1": { key: [{ id: "X16", tier: "I", accept: ["X16"], partial: [], note: "" }], decisions: [], extras_ok: [], notes: [], base: "", at: "2026-01-01" } }; localStorage.setItem("ecgainz.v1", JSON.stringify(s)); });
+  await page.reload(); await expect(page.locator("body[data-ready]")).toHaveCount(1);
+  await tab(page, "workout"); await page.locator("#go").click();
+  await page.locator("#fi").fill("RBBB, LPFB"); await page.locator("#fi").press("Enter"); await expect(page.locator("#chips li")).toHaveCount(2);
+  await page.locator("#cf").click();
+  await expect(page.locator(".verdict")).toContainText("Clean case");
+  await expect(page.locator("#stage table")).toContainText("You entered: Right bundle-branch block + Left posterior fascicular block, which together make this");
+  expect(errors).toEqual([]);
+});
+
 // Reads a CSV file back into rows of cells (quotes, doubled quotes, commas and line breaks).
 function readCsv(text) {
   const rows = [[""]]; let q = false;
