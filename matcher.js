@@ -1,23 +1,29 @@
-/* ECGainz finding matcher v2.0
+/* ECGainz finding matcher v2.1
  * Entry: the learner types a finding. After 2 letters, suggest() offers up to 6 standard
  * terms whose words start with what was typed (v2 change, at the learner's request).
  * Enter without picking a suggestion runs match(), which returns ACCEPT (with the
- * canonical finding), AMBIGUOUS or REJECT.
+ * canonical finding), AMBIGUOUS or REJECT. AMBIGUOUS and REJECT may carry a hint for the learner.
  *
  * Pipeline (each stage runs only if the previous one found nothing):
  *  1. normalise  lower-case, strip accents and punctuation, UK->US spelling, 2:1 -> 2to1,
- *                roman numerals and ordinal words -> digits, de-pluralise, drop filler words
+ *                roman numerals and ordinal words -> digits, de-pluralise, drop filler words,
+ *                write abbreviations out in full (rbbb -> right bundle branch block)
  *  2. exact      normalised input equals a normalised alias or statement
  *  3. compact    same, ignoring spaces ("l bbb" = "lbbb")
  *  4. tokenset   same words in any order ("block left bundle branch")
  *  5. fuzzy      same number of words; each word within a typo allowance:
- *                  abbreviations (single-word aliases of <= 5 letters, or words without vowels)
- *                  and words of <= 3 letters: exact only (protects LAFB/LPFB, VT/VF, PAC/PVC)
+ *                  abbreviations (single-word aliases of <= 5 letters, or words without vowels),
+ *                  words of <= 3 letters and anything with a digit: exact only
  *                  other words of 4-8 letters: 1 edit; 9+ letters: 2 edits; total edits <= 3
  *                "Protected" words (left/right, anterior/inferior, atrial/ventricular,
  *                I/II, hyper/hypo, acute/old ...) allow 1 edit only if the result is not
  *                closer than 2 edits to another word in the same group.
+ *                A word that is itself a known term is never treated as a typo of another
+ *                (trifascicular is not bifascicular), nor is one that is closer to a different term, nor hyper/hypo when it could be either.
  *     If two different findings tie for the best fuzzy score -> AMBIGUOUS.
+ *  Stages 4 and 5 don't rearrange a term that pairs opposites: "diffuse ST depression with ST elevation in aVR"
+ *  is not "diffuse ST elevation with ST depression in aVR".
+ *  A finding typed as absent ("no ST elevation") never matches: "no" is not a filler word.
  */
 (function (root) {
   const STOP = new Set(["the", "a", "an", "of", "with", "in", "on", "is", "are", "ecg", "present", "noted", "seen",
@@ -41,20 +47,56 @@
     ["undersensing", "oversensing"],
     ["1", "2", "3", "1st", "2nd", "3rd"]
   ];
+  // A term that uses both words of a pair is only matched in its own word order.
+  const ORDERED = [["elevation", "depression"], ["atrial", "ventricular"], ["sensed", "paced"]];
+  // Real terms that aren't on the findings list, so they can't pass as a typo of one that is.
+  const OTHER_TERMS = ["trifascicular", "unifascicular", "discordant", "hyperthermia", "hyperthyroidism", "irregular", "interventricular", "infection"];
+  // Abbreviations and short forms, written out so every combination works ("fast AF", "RBBB with LAFB").
+  const LONG = Object.fromEntries(Object.entries({
+    af: "atrial fibrillation", afib: "atrial fibrillation", vf: "ventricular fibrillation", vfib: "ventricular fibrillation",
+    vt: "ventricular tachycardia", vtach: "ventricular tachycardia", svt: "supraventricular tachycardia", rvr: "rapid ventricular response",
+    lvh: "left ventricular hypertrophy", rvh: "right ventricular hypertrophy", lv: "left ventricular", rv: "right ventricular", ventricle: "ventricular", vent: "ventricular",
+    lbbb: "left bundle branch block", rbbb: "right bundle branch block", irbbb: "incomplete right bundle branch block", bbb: "bundle branch block",
+    lafb: "left anterior fascicular block", lpfb: "left posterior fascicular block", avb: "av block", hb: "heart block", blk: "block", atrioventricular: "av",
+    stemi: "st elevation mi", ste: "st elevation", std: "st depression", twi: "t wave inversion", qtc: "qt",
+    tach: "tachycardia", tachy: "tachycardia", brady: "bradycardia", infarct: "mi", infarction: "mi", rhythym: "rhythm", rythm: "rhythm", rythym: "rhythm", rhytm: "rhythm",
+    rt: "right", lt: "left", lft: "left", ant: "anterior", inf: "inferior", lat: "lateral", anterolat: "anterolateral", inferolat: "inferolateral",
+    anteriorly: "anterior", inferiorly: "inferior", laterally: "lateral", posteriorly: "posterior",
+  }).map(([k, v]) => [k, v.split(" ")]));
+  // Long words written out or dropped by normalise(), so their typos have to be caught there.
+  const SPELL = ["infarct", "infarction", "atrioventricular", "tachy", "brady", "segment"];
   const GROUP_OF = new Map();
   GROUPS.forEach((g, i) => g.forEach(w => GROUP_OF.set(w, i)));
 
   function depl(t) { return (t.length >= 4 && t.endsWith("s") && !t.endsWith("ss")) ? t.slice(0, -1) : t; }
 
-  function normalise(s) {
-    let x = String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+  // The words as typed, tidied but with abbreviations left alone.
+  function words(s) {
+    let x = String(s || "").toLowerCase().replace(/([123])\s*(?:st|nd|rd)?\s*(?:[°º]|deg(?:ree)?\b)/g, (m, n) => ["1st", "2nd", "3rd"][n - 1] + " degree ")
+      .replace(/\b(first|second|third) deg\b/g, "$1 degree").normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    x = x.replace(/['\u2018\u2019]/g, "").replace(/\b(?:[a-z]\.){2,}(?:[a-z]\b)?/g, m => m.replace(/\./g, "") + " "); // wellen's, a.f.
     x = x.replace(/\((e?s)\)/g, "");                       // complex(es), lead(s)
+    x = x.replace(/\bw\/o\b/g, "without").replace(/\bw\//g, "with ");
     x = x.replace(/(\d)\s*(?::|to|-)\s*(\d)/g, "$1to$2");   // 2:1, 2 to 1, 2-1
+    x = x.replace(/\ba-paced\b|\ba paced\b(?! rhythm)/g, "atrial paced").replace(/\ba[- ](fib|flutter|tachy?|pacing|sensed)\b/g, "atrial $1")
+         .replace(/\bv[- ](fib|tachy?|paced|pacing|sensed)\b/g, "ventricular $1").replace(/\b(atrial|ventricular) fib\b/g, "$1 fibrillation");
     x = x.replace(/[^a-z0-9]+/g, " ");
     x = x.replace(/aem/g, "em").replace(/isation/g, "ization").replace(/artefact/g, "artifact")
-         .replace(/oesoph/g, "esoph").replace(/arrythmia/g, "arrhythmia");
-    const toks = x.split(" ").filter(Boolean).map(t => ORD[t] || t).map(depl).filter(t => !STOP.has(t));
-    return toks;
+         .replace(/oesoph/g, "esoph").replace(/arrythmia/g, "arrhythmia").replace(/\bekg\b/g, "ecg");
+    x = x.replace(/\b(antero|infero) (lateral|septal|posterior)\b/g, "$1$2").replace(/\b([lr]) bbb\b/g, "$1bbb")
+         .replace(/\bin leads? /g, "").replace(/\b((?:infero|antero)?(?:anterior|inferior|lateral|septal)) leads?\b/g, "$1");
+    return x.split(" ").filter(Boolean).map(t => ORD[t] || t).map(depl).filter(t => !STOP.has(t));
+  }
+  function normalise(s) {
+    const out = [];
+    for (const t of words(s)) {
+      const fix = Object.hasOwn(LONG, t) ? t : t.length > 3 && SPELL.find(w => dl(t, w) < 2);
+      if ((fix || t) === "segment" && out[out.length - 1] === "st") continue;                     // ST segment elevation
+      const w = fix && Object.hasOwn(LONG, fix) ? LONG[fix] : [t];
+      if (w[0] === "mi" && out.length && dl(out[out.length - 1], "myocardial") < 3) out.pop();   // myocardial infarction
+      out.push(...w);
+    }
+    return out;
   }
 
   // Damerau-Levenshtein (optimal string alignment)
@@ -72,11 +114,17 @@
   }
 
   // Short words that are abbreviations (LAFB, PVC, WPW...) must match exactly; ordinary short words allow 1 edit.
-  let ABBR = new Set();
+  let ABBR = new Set(), VOCAB = new Set(), NEAR = new Map();
   function allowance(a) {
     const len = a.length;
-    if (len <= 3 || ABBR.has(a) || !/[aeiou]/.test(a)) return 0;
+    if (len <= 3 || ABBR.has(a) || !/[aeiou]/.test(a) || /\d/.test(a)) return 0;
     return len <= 8 ? 1 : 2;
+  }
+
+  // Is typo t closer to some other term than it is to a? Then it can't be read as a. (Forms of one word don't count.)
+  function closeToAnother(t, a, c) {
+    if (!NEAR.has(t)) NEAR.set(t, [...VOCAB].map(b => [b, dl(t, b)]).filter(x => x[1] < 3));
+    return NEAR.get(t).some(([b, d]) => b !== a && (d < c || (d === c && /^hyp/.test(a))) && b.slice(0, 4) !== a.slice(0, 4));
   }
 
   // Cost of matching input token t to alias token a, or Infinity if not allowed
@@ -91,43 +139,78 @@
       for (const b of GROUPS[g]) if (b !== a && dl(t, b) < 2) return Infinity;
       return c;
     }
-    if (GROUP_OF.has(t)) return Infinity;              // input is a protected word, alias word is not
+    if (GROUP_OF.has(t) || VOCAB.has(t)) return Infinity; // the input is a term of its own, not a typo of this one
     const c = dl(t, a);
-    return c <= allowance(a) ? c : Infinity;
+    return c <= allowance(a) && !closeToAnother(t, a, c) ? c : Infinity;
   }
 
+  // Total typo cost of reading inp as ali, words in any order; 0 = same words.
   function fuzzyCost(inp, ali) {
     if (inp.length !== ali.length) return Infinity;
-    const used = new Array(inp.length).fill(false);
+    const used = new Array(inp.length).fill(false), at = [];
     let total = 0;
     for (const a of ali) {
       let best = Infinity, bi = -1;
       for (let i = 0; i < inp.length; i++) if (!used[i]) { const c = tokCost(inp[i], a); if (c < best) { best = c; bi = i; } }
       if (bi < 0 || best === Infinity) return Infinity;
-      used[bi] = true; total += best;
+      used[bi] = true; total += best; at.push(bi);
     }
+    // A term that pairs opposites means something else when its words are rearranged.
+    if (ORDERED.some(g => g.every(w => ali.includes(w))) && at.some((x, k) => k && x < at[k - 1])) return Infinity;
     return total <= 3 ? total : Infinity;
   }
 
+  // Terms that are spelled right but don't say enough, and what to add.
+  const VAGUE = [
+    [["heart block", "av block", "block", "complete block"], "Say which kind of block."],
+    [["2nd degree av block", "2nd degree heart block", "2nd degree block", "mobitz", "mobitz block"], "Say which type: Mobitz I, Mobitz II or 2:1."],
+    [["bbb", "bundle branch block", "complete bbb", "incomplete bbb", "bundle block"], "Say left or right."],
+    [["fascicular block", "hemiblock", "left fascicular block", "left hemiblock"], "Say which fascicle."],
+    [["tachycardia", "bradycardia", "tachyarrhythmia", "bradyarrhythmia", "arrhythmia", "irregular rhythm", "irregular", "irregularly irregular", "irregularly irregular rhythm"], "Name the rhythm."],
+    [["fib", "fibrillation"], "Say atrial or ventricular."],
+    [["ectopic", "ectopic beat", "extrasystole", "premature beat", "premature complex", "premature contraction", "bundle ectopic"], "Say atrial, junctional or ventricular."],
+    [["mi", "old mi", "previous mi", "prior mi"], "Say which territory, and whether it is acute or old."],
+    [["axis deviation", "abnormal axis", "axis"], "Say which way the axis points."],
+    [["hypertrophy", "ventricular hypertrophy", "atrial enlargement", "strain", "ventricular strain", "strain pattern"], "Say left or right."],
+    [["escape rhythm", "escape beat", "escape"], "Say junctional or ventricular."],
+    [["pacemaker"], "Say which chamber is paced."],
+    [["nstemi", "non stemi", "acs", "acute coronary syndrome", "unstable angina"], "Enter the ST or T-wave changes you see instead."],
+  ];
+  const NEGATED = new Set(["no", "not", "nil", "without", "absent", "absence", "never", "denie", "exclude", "excluded", "out"]);
+  const TERRITORY = new Set(["anterior", "inferior", "lateral", "septal", "posterior", "anteroseptal", "anterolateral", "inferolateral", "inferoposterior", "avr", "avl", "avf"]);
+  // A pointer for input that didn't match. It never says what is on the ECG.
+  function hintFor(idx, input, toks) {
+    if (toks.some(t => NEGATED.has(t))) return "Name what the ECG shows. Findings that are absent can't be entered.";
+    const rest = toks.filter(t => !TERRITORY.has(t) && !/^(to|and|v?\d|\dto\d|v\dto\d|v\dv?\d?|lead)$/.test(t));
+    if (rest.length < toks.length && rest.length) {
+      const m = idx.exact.get(rest.join(" "));
+      if (m && m.has("M501")) return "Name the territory of the infarct, or enter ST elevation on its own.";
+      if (m && ["M502", "M147", "X15"].some(id => m.has(id))) return "Leads and territory aren't recorded for this finding. Enter it on its own.";
+    }
+    return null;
+  }
+
   function build(findings) {
-    const idx = { exact: new Map(), compact: new Map(), tokset: new Map(), entries: [], byId: new Map() };
+    const idx = { exact: new Map(), compact: new Map(), entries: [], byId: new Map(), vague: new Map() };
     const add = (map, key, id) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(id); };
     for (const f of findings) {
       idx.byId.set(f.id, f);
       const stmt = f.statement.replace(/\(([^)]*)\)/g, (m, inner) => /^e?s$/.test(inner) ? m : " ");
-      const forms = [stmt, f.statement, ...f.aliases];
+      const forms = [stmt, f.statement, ...(f.aliases || []), ...(f.typed || [])];
       for (const s of forms) {
         const toks = normalise(s);
         if (!toks.length) continue;
         add(idx.exact, toks.join(" "), f.id);
         add(idx.compact, toks.join(""), f.id);
-        add(idx.tokset, [...toks].sort().join(" "), f.id);
+        add(idx.compact, words(s).join(""), f.id);
         idx.entries.push({ id: f.id, toks, src: s });
       }
     }
     // abbreviation words: single-word aliases of <= 5 letters (e.g. lafb, lpfb, pvc, wpw)
     ABBR = new Set(idx.entries.filter(e => e.toks.length === 1 && e.toks[0].length <= 5).map(e => e.toks[0]));
-    idx.abbr = ABBR;
+    idx.abbr = ABBR; NEAR = new Map();
+    VOCAB = new Set([...idx.entries.flatMap(e => e.toks), ...OTHER_TERMS].filter(t => t.length > 3));
+    for (const [terms, hint] of VAGUE) for (const t of terms) idx.vague.set(normalise(t).join(" "), hint);
     return idx;
   }
 
@@ -141,18 +224,16 @@
     if (!toks.length) return { status: "REJECT", stage: "empty", input };
     const k = toks.join(" ");
     if (idx.exact.has(k)) return decide(idx.exact.get(k), "exact", idx, input);
-    const c = toks.join("");
-    if (idx.compact.has(c)) return decide(idx.compact.get(c), "compact", idx, input);
-    const ts = [...toks].sort().join(" ");
-    if (idx.tokset.has(ts)) return decide(idx.tokset.get(ts), "tokenset", idx, input);
+    if (idx.vague.has(k)) return { status: "AMBIGUOUS", ids: [], stage: "vague", hint: idx.vague.get(k), input };
+    for (const c of [toks.join(""), words(input).join("")]) if (idx.compact.has(c)) return decide(idx.compact.get(c), "compact", idx, input);
     let best = Infinity, ids = new Set();
     for (const e of idx.entries) {
       const cost = fuzzyCost(toks, e.toks);
       if (cost < best) { best = cost; ids = new Set([e.id]); }
       else if (cost === best && cost !== Infinity) ids.add(e.id);
     }
-    if (best === Infinity) return { status: "REJECT", stage: "none", input };
-    const r = decide(ids, "fuzzy", idx, input); r.cost = best; return r;
+    if (best === Infinity) return { status: "REJECT", stage: "none", hint: hintFor(idx, input, toks), input };
+    const r = decide(ids, best ? "fuzzy" : "tokenset", idx, input); r.cost = best; return r;
   }
 
   // Suggestions: word-prefix search over statements and aliases. Score -1 = exact term, 0 = statement starts with
@@ -162,7 +243,7 @@
     const q = flat(input);
     if (q.replace(/ /g, "").length < 2) return [];
     if (!idx.sugg) idx.sugg = [...idx.byId.values()].map(f => ({ id: f.id, statement: f.statement, len: f.statement.length,
-      st: " " + flat(f.statement), al: f.aliases.map(a => " " + flat(a)) }));
+      st: " " + flat(f.statement), al: (f.aliases || []).map(a => " " + flat(a)) }));
     const qs = " " + q, best = [];
     for (const e of idx.sugg) {
       let sc = 9;
@@ -176,6 +257,6 @@
     return best.sort((a, b) => a.sc - b.sc || a.len - b.len).slice(0, n);
   }
 
-  const api = { normalise, build, match, suggest, dl, version: "2.0" };
+  const api = { normalise, build, match, suggest, dl, version: "2.1" };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ECGMatcher = api;
 })(typeof window !== "undefined" ? window : globalThis);

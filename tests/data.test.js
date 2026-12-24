@@ -122,7 +122,7 @@ test("matcher: every finding's own statement matches back to it", () => {
 
 test("matcher: every alias matches back to its own finding", () => {
   const bad = [];
-  for (const f of D.findings) for (const a of f.aliases || []) {
+  for (const f of D.findings) for (const a of [...(f.aliases || []), ...(f.typed || [])]) {
     const m = M.match(IDX, a); if (m.status !== "ACCEPT" || m.id !== f.id) bad.push(`${f.id} alias "${a}" -> ${m.status} ${m.id || ""}`);
   }
   assert.deepEqual(bad, []);
@@ -130,8 +130,8 @@ test("matcher: every alias matches back to its own finding", () => {
 
 test("matcher: no alias is shared by two findings", () => {
   const owner = new Map(), clash = [];
-  for (const f of D.findings) for (const a of [f.statement, ...(f.aliases || [])]) {
-    const k = M.normalise(a); if (!k) continue;
+  for (const f of D.findings) for (const a of [f.statement, ...(f.aliases || []), ...(f.typed || [])]) {
+    const k = M.normalise(a).join(" "); if (!k) continue;
     if (owner.has(k) && owner.get(k) !== f.id) clash.push(`"${a}": ${owner.get(k)} and ${f.id}`); else owner.set(k, f.id);
   }
   assert.deepEqual(clash, []);
@@ -156,6 +156,77 @@ test("matcher: a typo can't flip a paired word into the opposite diagnosis", () 
     const m = M.match(IDX, typed);
     if (m.status === "ACCEPT") assert.doesNotMatch(m.statement, notRe, `"${typed}" matched "${m.statement}"`);
   }
+});
+
+// What a doctor might really type, by the finding it should give.
+const TYPED = {
+  M1: ["Normal EKG", "WNL", "within normal limits", "no abnormalities detected", "nomal ECG"],
+  M20: ["NSR", "sinus rythm", "regular sinus rhythm"],
+  M50: ["A.F.", "a-fib", "AF w/ RVR", "fast atrial fibrillation", "atrial fibrillation with rapid ventricular response", "rate-controlled AF", "slow AF", "artial fibrillation"],
+  M51: ["atrial flutter with variable block", "atrial flutter with 2:1 conduction", "flutter 4:1 block", "atrial fluter"],
+  M60: ["PVC's", "frequent PVCs", "multifocal ventricular ectopics"],
+  M70: ["V.T.", "v tach", "ventricular tachycarda"],
+  M76: ["broad complex tachy", "regular broad complex tachycardia"],
+  M82: ["1° AV block", "1st deg heart block", "first degree AV blk", "1st degree HB", "PR prolongation"],
+  M83: ["2nd degree AV block type 1", "Mobitz one", "type I second degree block"],
+  M84: ["2° AV block Mobitz II", "type 2 second-degree AV block"],
+  M87: ["3:1 AV block", "3:1 block", "4:1 AV block"],
+  M88: ["C.H.B.", "3rd degree block", "third degree atrioventricular block", "complete HB"],
+  M101: ["left ant hemiblock", "left anterior fasicular block", "LAFB"],
+  M104: ["lt BBB", "l bbb", "complete left bundle branch block", "new LBBB"],
+  M106: ["rt bundle branch block", "complete right bundle branch block"],
+  M108: ["Wolff-Parkinson-White syndrome", "wolf parkinson white"],
+  M142: ["LVH by voltage criteria", "left ventricle hypertrophy", "left ventricular hypertophy"],
+  M147: ["biphasic T waves", "T waves inverted"],
+  M160: ["anterior infarct", "old anterior myocardial infarction", "anterior myocardial infraction"],
+  M161: ["inferior infarction", "Q waves in the inferior leads", "previous inferior MI"],
+  M180: ["a-paced", "a paced"], M181: ["V-paced rhythm", "there is a paced rhythm"],
+  M208: ["hyperkalemia", "hyperkalaemic changes", "tall tented T waves"], M211: ["hypokalemia", "low K"],
+  X01: ["ant STEMI", "acute anterior myocardial infarction", "ST elevation in the anterior leads"],
+  X04: ["inf STEMI", "STE II, III, aVF", "ST elevation inferiorly", "ST segment elevation in leads II, III and aVF", "acute inferior infarct"],
+  X08: ["antero-lateral STEMI", "anterolat STEMI"],
+  X12: ["Wellen's syndrome", "Wellens\u2019 syndrome"],
+  X14: ["ST elevation in aVR with diffuse ST depression", "diffuse ST depression with STE in aVR"],
+};
+test("matcher: abbreviations, spellings and phrasings doctors use give the right finding", () => {
+  const bad = [];
+  for (const [id, list] of Object.entries(TYPED)) for (const t of list) { const m = M.match(IDX, t); if (m.id !== id) bad.push(`"${t}" -> ${m.status} ${m.id || ""}, wanted ${id}`); }
+  assert.deepEqual(bad, []);
+});
+
+test("matcher: a finding typed as absent never counts", () => {
+  const bad = [], nots = [s => "no " + s, s => "not " + s, s => "without " + s, s => "w/o " + s, s => "no evidence of " + s, s => "absent " + s, s => s + " absent", s => "rule out " + s, s => "r/o " + s, s => s + " excluded"];
+  for (const f of D.findings) for (const a of [f.statement, ...f.aliases]) for (const n of nots) { const m = M.match(IDX, n(a)); if (m.status === "ACCEPT" && n(a) !== "no abnormality") bad.push(`"${n(a)}" -> ${m.statement}`); }
+  assert.deepEqual(bad.filter(b => !/^"no abnormalit/.test(b)), []);
+  assert.match(M.match(IDX, "no ST elevation").hint, /absent/);
+});
+
+test("matcher: similar-looking phrases don't earn a different diagnosis", () => {
+  const never = {
+    "trifascicular block": /./, "fascicular block": /./, "incomplete LBBB": /./, "partial left bundle branch block": /./, "fib": /./, "5:1 block": /./, "heart block": /./, "bundle branch block": /./, "MI": /./,
+    "3:1 AV block": /^2:1/, "4:1 AV block": /^2:1/, "a paced": /^Ventricular/, "atrial paced ventricular sensed": /./, "NSTEMI": /./, "non-ST elevation MI": /./, "non-STEMI": /./,
+    "diffuse ST elevation with ST depression in aVR": /./, "ST depression in aVR with diffuse ST elevation": /./, "old anterolateral MI": /Acute/, "post MI": /./, "brugada type 2": /./, "hyperthermia": /./,
+    // Leads on their own are not turned into a bare "ST elevation", which would earn half credit in the wrong territory.
+    "ST elevation V1-V4": /./, "inferior T wave inversion": /./, "lateral ST depression": /./,
+  };
+  for (const [t, re] of Object.entries(never)) { const m = M.match(IDX, t); if (m.status === "ACCEPT") assert.doesNotMatch(m.statement, re, `"${t}" matched "${m.statement}"`); }
+  // Swapping a paired word anywhere, in any term, never gives back the finding it was swapped from.
+  const swap = [["left", "right"], ["anterior", "inferior"], ["anterior", "posterior"], ["inferior", "lateral"], ["elevation", "depression"], ["atrial", "ventricular"], ["tachycardia", "bradycardia"], ["flutter", "fibrillation"], ["short", "long"], ["short", "prolonged"], ["acute", "old"], ["complete", "incomplete"], ["type 1", "type 2"], ["mobitz 1", "mobitz 2"], ["2:1", "3:1"]];
+  const bad = [];
+  for (const f of D.findings) for (const a of [f.statement, ...f.aliases, ...(f.typed || [])]) for (const [x, y] of [...swap, ...swap.map(([p, q]) => [q, p])]) {
+    const re = new RegExp(`\\b${x}\\b`, "i"); if (!re.test(a)) continue;
+    const t = a.replace(re, y), m = M.match(IDX, t);
+    if (m.status === "ACCEPT" && m.id === f.id && !(f.id === "M51" && /:1/.test(t))) bad.push(`"${a}" -> "${t}" still ${m.statement}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("matcher: terms that are right but too vague say what's missing", () => {
+  for (const t of ["heart block", "2nd degree AV block", "BBB", "tachycardia", "ectopics", "myocardial infarction", "NSTEMI", "hemiblock"]) {
+    const m = M.match(IDX, t); assert.equal(m.status, "AMBIGUOUS", t); assert.ok(m.hint, `"${t}" has no hint`);
+  }
+  assert.match(M.match(IDX, "ST elevation V1-V4").hint, /territory/);
+  assert.match(M.match(IDX, "inferior ST depression").hint, /on its own/);
 });
 
 test("matcher: suggestions appear after two letters and are capped at six", () => {
