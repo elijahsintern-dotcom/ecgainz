@@ -685,7 +685,7 @@ function renderFind(c) {
     if (m.status === "ACCEPT") return add(m.id, m.statement, m.stage);
     r.log.push({ input: val, status: m.status, id: null, stage: m.stage, t: Date.now() - r.t0 });
     inp.classList.remove("bad"); void inp.offsetWidth; inp.classList.add("bad");
-    fm.className = "msg err"; fm.textContent = m.status === "AMBIGUOUS" ? "Matches more than one finding. Be more specific." : "Not recognised. Check the spelling or pick a suggestion.";
+    fm.className = "msg err"; fm.textContent = m.hint ? m.hint : m.status === "AMBIGUOUS" ? "Matches more than one finding. Be more specific." : "Not recognised. Check the spelling or pick a suggestion.";
     inp.focus();
   };
   $("cf").onclick = () => { r.stage = c.decisions.length ? "dec" : "fb"; if (r.stage === "fb") finishCase(c); else renderWorkout(); };
