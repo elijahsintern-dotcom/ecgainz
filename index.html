@@ -319,7 +319,7 @@ td.st{white-space:nowrap;font-weight:500}
 .mkform .row label{flex:1;min-width:0}.mkform select{display:block;margin-top:3px;max-width:100%}
 .mkform h4{margin:14px 0 0}.mkform details{margin-top:12px}.mkform summary{cursor:pointer;font-weight:500}
 .mkopt{display:flex!important;align-items:center;gap:8px}.mkopt input[type=radio]{flex:none;width:20px;height:20px}
-.mk{display:grid;gap:16px}@media(min-width:1000px){.mk:has(.mkview){grid-template-columns:3fr 2fr;align-items:start}}
+.mk{display:grid;gap:16px}@media(min-width:1000px){.mk:has(.mkview:not([hidden])){grid-template-columns:3fr 2fr;align-items:start}}
 .mkpage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#fff}
 .mkpage img{display:block;width:100%;height:auto;pointer-events:none}
 .mkbox{position:absolute;border:2px solid var(--red);background:rgba(220,40,60,.12);pointer-events:none}
@@ -426,7 +426,7 @@ function dbOpen() {
 }
 async function dbDo(mode, fn, store = "packs") {
   const db = await dbOpen();
-  return new Promise((res, rej) => { const tx = db.transaction(store, mode), st = tx.objectStore(store); const r = fn(st); tx.oncomplete = () => { db.close(); res(r && r.result); }; tx.onerror = () => { db.close(); rej(tx.error); }; });
+  return new Promise((res, rej) => { const tx = db.transaction(store, mode), st = tx.objectStore(store); const r = fn(st); tx.oncomplete = () => { db.close(); res(r && r.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; });
 }
 const dbAll = () => dbDo("readonly", st => st.getAll());
 const dbPut = pack => dbDo("readwrite", st => st.put(pack));
@@ -942,7 +942,7 @@ function renderKeys() {
     <div class="ecg" id="kecg" style="margin-top:10px"></div>
     <div class="kpics">${c.ansImg ? `<figure><img src="${c.ansImg}" alt="Answer page"><figcaption class="small">Answer page</figcaption></figure>` : ""}
      <div class="row"><button type="button" id="kpic" aria-expanded="${!!KY.cut}">${KY.cut ? "Close" : c.media.type === "image" ? "Replace the ECG or answer page picture" : "Add or replace the answer page picture"}</button>${!p.own && hasPics(c.uid) ? `<span class="small muted">You replaced a picture.</span><button type="button" class="ghost" id="kpicrev">Use the pack's pictures</button>` : ""}</div>
-     ${KY.cut ? `<div class="kcut">${cutDrop("kc")}${cutView(KY.cut, "kc", kcUses(c))}${KY.cut.msg ? `<p class="small s-miss">${esc(KY.cut.msg.text)}</p>` : ""}</div>` : ""}</div>
+     ${KY.cut ? `<div class="kcut"></div>` : ""}</div>
     ${c.clash ? `<div class="kclash" role="alert"><p style="margin:0 0 8px"><b>The pack changed this case since you edited it.</b> The pack's version is now:</p>
       <ul class="small" style="margin:0 0 8px"><li>Title: ${esc(c.base.title)}</li>${c.base.key.map(k => `<li>${esc(stmt(k.id))} <span class="tag t${k.tier}">${TIERNAME[k.tier]}</span></li>`).join("")}${c.base.decisions.map(q => `<li>${esc(q.q)} <b>${esc(q.options[q.answer])}</b></li>`).join("")}</ul>
       <div class="row"><button class="pri" id="kkeep">Keep my edit</button><button id="ktake">Use the pack's version</button></div></div>` : ""}
@@ -977,7 +977,13 @@ function renderKeys() {
   $("kpic").onclick = () => { KY.cut = KY.cut ? null : { pages: [], pi: 0, rot: 0, box: null, msg: null }; renderKeys(); };
   if ($("kpicrev")) $("kpicrev").onclick = async () => { for (const k of ["|ecg", "|answer"]) if (MEDIA.has(c.uid + k)) await mediaDel(c.uid + k);
     const o = S.overrides[c.uid]; if (o && keyHash(o) === keyHash(c.base)) delete S.overrides[c.uid]; save(); rebuild(); keepWorkout(); KY.msg = { ok: true, text: "Back to the pack's pictures." }; renderKeys(); };
-  if (KY.cut) cutBind(KY.cut, "kc", kcUses(c), renderKeys, (id, crop) => setPic(c, id === "kcuse" ? "ecg" : "answer", crop));
+  // Drawn by itself, so a page that finishes loading while you type leaves the rest of the case alone.
+  const cut = KY.cut, box = V.querySelector(".kcut"), drawCut = () => {
+    if (!box.isConnected) return;
+    box.innerHTML = `${cutDrop("kc")}${cutView(cut, "kc", kcUses(c))}${cut.msg ? `<p class="small s-miss">${esc(cut.msg.text)}</p>` : ""}`;
+    cutBind(cut, "kc", kcUses(c), drawCut, (id, crop) => setPic(c, id === "kcuse" ? "ecg" : "answer", crop));
+  };
+  if (cut) drawCut();
   const redraw = () => { KY.msg = null; renderKeys(); };
   $("kpk").onchange = e => { const to = e.target.value; if (!leaveCase(c, to)) return; KY.pack = to; KY.uid = null; KY.draft = null; KY.msg = null; renderKeys(); };
   if ($("kmk")) $("kmk").onclick = () => openMake(p.id);
@@ -1127,10 +1133,12 @@ function openMake(packId) { MK = { packId, pages: [], pi: 0, rot: 0, cv: null, b
 // st holds { pages, pi, rot, base, cv, url, box, msg }; px prefixes element ids (mk on the add-cases view, kc on the Cases tab).
 async function cutShow(st, redraw) {
   if (!st.pages.length) return redraw();
-  try { st.base = await st.pages[st.pi].render(); } catch (e) { st.msg = { ok: false, text: String(e.message || e) }; st.base = null; }
+  const pg = st.pages[st.pi]; let base = null, msg = null;
+  try { base = await pg.render(); } catch (e) { msg = { ok: false, text: String(e.message || e) }; }
+  if (st.pages[st.pi] !== pg) return; // you've moved to another page since
+  st.base = base; if (msg) st.msg = msg;
   st.cv = st.base && rotated(st.base, st.rot); st.url = st.cv && st.cv.toDataURL("image/jpeg", 0.8); st.box = null; redraw();
 }
-const showPage = () => cutShow(MK, renderMake);
 function cutDrop(px) { return `<label class="drop" id="${px}drop"><input type="file" id="${px}f" accept="image/*,.pdf,application/pdf" multiple><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Open scans or a PDF</b><span class="small muted">JPEG, PNG or PDF. Nothing is uploaded.</span></label>`; }
 // uses: [[button id, label, primary?], ...], enabled once a box is drawn.
 function cutView(st, px, uses) {
@@ -1160,17 +1168,29 @@ function cutBind(st, px, uses, redraw, onUse, before = () => {}) {
   paint();
   for (const [id] of uses) $(id).onclick = async () => { before(); const crop = await cropJpeg(st.cv, st.box); st.box = null; st.msg = null; onUse(id, crop); };
 }
+// The parts of the add-cases view that change when a page or crop is ready. They are redrawn by themselves:
+// that can happen while you type, and rebuilding the form then would cut your typing off.
+const mkThumbs = () => (MK.ecg ? `<figure><img src="${MK.ecg.url}" alt="ECG crop"><figcaption class="small">ECG</figcaption></figure>` : `<p class="small muted">No ECG yet: draw a box and press "Use box as the ECG".</p>`) + (MK.ansImg ? `<figure><img src="${MK.ansImg.url}" alt="Answer page crop"><figcaption class="small">Answer page <button class="ghost" id="mkansx">Remove</button></figcaption></figure>` : "");
+const mkMsg = () => `<span class="small ${MK.msg && !MK.msg.ok ? "s-miss" : "s-ok"}" id="mkmsg" role="status">${esc(MK.msg?.text || "")}</span>${MK.msg?.errors ? `<ul class="small s-miss" style="flex-basis:100%">${MK.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}`;
+function drawMakePics() {
+  const st = MK, V = $("v-make"), view = V.querySelector(".mkview"); if (!view) return;
+  view.hidden = !st.pages[st.pi]; view.innerHTML = cutView(st, "mk", MKUSES);
+  V.querySelector(".mkthumbs").innerHTML = mkThumbs(); $("mkmsgs").innerHTML = mkMsg();
+  if ($("mkansx")) $("mkansx").onclick = () => { st.ansImg = null; drawMakePics(); };
+  const mine = fn => (...a) => { if (MK === st) fn(...a); }; // a crop or page that finishes after you've left this view is dropped
+  cutBind(st, "mk", MKUSES, mine(drawMakePics), mine((id, crop) => { if (id === "mkuse") st.ecg = crop; else st.ansImg = crop; drawMakePics(); }));
+}
 const MKUSES = [["mkuse", "Use box as the ECG", true], ["mkans", "Use box as the answer page"]];
 function renderMake() {
   const V = $("v-make"), p = PACKS[MK && MK.packId];
   if (!p) { V.innerHTML = `<p class="lead">That pack isn't on this device.</p>`; return; }
-  const f = MK.f, pg = MK.pages[MK.pi];
+  const f = MK.f;
   V.innerHTML = `<button class="ghost back" id="mkback"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>Packs</button>
    <h2 class="h2">Add cases to ${esc(p.title)}</h2><p class="lead">Open scans, photos or a PDF. Draw a box round the ECG, add the details and findings, then save the case. ${plural(p.cases.length, "case")} so far.</p>
    <div class="card">${cutDrop("mk")}</div>
-   <div class="mk">${pg ? `<div class="card mkview">${cutView(MK, "mk", MKUSES)}</div>` : ""}
+   <div class="mk"><div class="card mkview" hidden></div>
    <div class="card mkform"><h3 style="margin:0 0 8px">Case details</h3>
-     <div class="mkthumbs">${MK.ecg ? `<figure><img src="${MK.ecg.url}" alt="ECG crop"><figcaption class="small">ECG</figcaption></figure>` : `<p class="small muted">No ECG yet: draw a box and press "Use box as the ECG".</p>`}${MK.ansImg ? `<figure><img src="${MK.ansImg.url}" alt="Answer page crop"><figcaption class="small">Answer page <button class="ghost" id="mkansx">Remove</button></figcaption></figure>` : ""}</div>
+     <div class="mkthumbs"></div>
      <label>Label <input id="mk-label" value="${esc(f.label)}" placeholder="e.g. ECG 12"></label>
      <label>Title (shown after answering) <input id="mk-title" value="${esc(f.title)}" placeholder="e.g. Inferior STEMI"></label>
      <label>Clinical stem <textarea id="mk-stem" rows="2">${esc(f.stem)}</textarea></label>
@@ -1186,8 +1206,7 @@ function renderMake() {
       <label>Explanation <textarea id="mk-ex" rows="2">${esc(f.explain)}</textarea></label></details>
      <label>Teaching notes, one per line <textarea id="mk-notes" rows="3">${esc(f.notes)}</textarea></label>
      <label>Source answer text (optional) <textarea id="mk-report" rows="2">${esc(f.report)}</textarea></label>
-     <div class="row" style="margin-top:12px"><button class="pri" id="mksave">Save case</button><span class="small ${MK.msg && !MK.msg.ok ? "s-miss" : "s-ok"}" id="mkmsg" role="status">${esc(MK.msg?.text || "")}</span></div>
-     ${MK.msg?.errors ? `<ul class="small s-miss">${MK.msg.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}</div></div>`;
+     <div class="row" style="margin-top:12px"><button class="pri" id="mksave">Save case</button><div id="mkmsgs" style="display:contents"></div></div></div></div>`;
   $("mkback").onclick = () => show("packs");
   const sync = () => { f.label = $("mk-label").value; f.title = $("mk-title").value; f.stem = $("mk-stem").value; f.kind = $("mk-kind").value; f.topic = $("mk-topic").value;
     f.q = $("mk-q").value; f.weight = $("mk-w").value; f.explain = $("mk-ex").value; f.notes = $("mk-notes").value; f.report = $("mk-report").value;
@@ -1198,9 +1217,9 @@ function renderMake() {
   $("mk-find").onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); sync(); const m = M.match(IDX, e.target.value.trim());
     if (m.status !== "ACCEPT") { MK.msg = { ok: false, text: `"${e.target.value}" isn't a finding on the list.` }; return renderMake(); }
     if (!f.key.some(k => k.id === m.id)) f.key.push({ id: m.id, tier: FBY.get(m.id)?.tier || "I" }); MK.msg = null; renderMake(); $("mk-find").focus(); };
-  if ($("mkansx")) $("mkansx").onclick = () => { sync(); MK.ansImg = null; renderMake(); };
-  cutBind(MK, "mk", MKUSES, renderMake, (id, crop) => { if (id === "mkuse") MK.ecg = crop; else MK.ansImg = crop; renderMake(); }, sync);
+  drawMakePics();
   $("mksave").onclick = async () => {
+    if (V.querySelector(".mkform").inert) return;
     sync(); const pending = $("mk-find").value.trim();
     const ids = new Set(p.cases.map(c => c.id)); let id = slugify(f.label) || `case-${p.cases.length + 1}`; for (let n = 2; ids.has(id); n++) id = `${slugify(f.label) || "case"}-${n}`;
     const all = f.opts.map(s => s.trim()), opts = all.filter(Boolean), hasQ = f.q.trim() && opts.length;
@@ -1220,7 +1239,11 @@ function renderMake() {
       cases: [{ ...c, media: { type: "image", file: "images/x.jpg" }, answerImage: c.answerImage ? "images/x-answer.jpg" : null }] }, CORE).map(e => e.replace(/^case [^:]+: /, "")));
     if (errs.length) { MK.msg = { ok: false, text: "Not saved yet:", errors: errs }; return renderMake(); }
     if (!c.answerImage) delete c.answerImage;
-    p.cases.push(c); await touchPack(p);
+    // Nothing in the form can be pressed or typed until the case is stored, so a second press can't save it twice.
+    V.querySelector(".mkform").inert = true; const was = [p.version, p.made];
+    p.cases.push(c);
+    try { await touchPack(p); }
+    catch (e) { p.cases.pop(); [p.version, p.made] = was; MK.msg = { ok: false, text: "This browser couldn't store this case, so it isn't saved. Its storage may be full." }; return renderMake(); }
     MK.ecg = null; MK.ansImg = null; MK.f = { ...blankCase(), kind: f.kind, topic: f.topic, weight: f.weight };
     MK.msg = { ok: true, text: `Saved ${c.source?.label || c.title}. ${plural(p.cases.length, "case")} in ${p.title}.` }; renderMake();
   };
