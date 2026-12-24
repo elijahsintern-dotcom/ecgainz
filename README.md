@@ -25,6 +25,10 @@ On the Packs tab, **Make a pack** starts a pack of your own. Open scans, photos 
 
 After answering a case you can write your own notes on it. They come back each time you see that case and in Review, go into your backups, and never go into a pack you export.
 
+## Choosing what to practise
+
+Below today's workout you can start one on your weak areas (the topics Review names), on failed cases (a critical miss last time), or on one topic. A topic includes every case scored on it, not only cases mainly about it. A case you get right before it's due keeps its date, in any workout; missing it brings it back sooner. A workout you stop, or lose to a reload, can be carried on the same day. The rules are in `practice.js`.
+
 ## Review and results
 
 Review compares your latest tries (up to 10) with the same number before them, for all cases, for cases you were seeing for the first time, by topic (weakest first) and by pack. It gives no score under 5 tries and no comparison under 10, and says "improving" or "slipping" only when the change is clearly bigger than the scatter in your scores.

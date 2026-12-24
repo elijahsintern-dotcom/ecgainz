@@ -267,7 +267,7 @@ test("backup: other files are refused with a reason", () => {
 });
 
 /* ---------- results: Review's numbers and the CSV, against cases worked out by hand ---------- */
-const { R } = require("./load");
+const { R, PR } = require("./load");
 // A learner state from a short list of attempts: [uid, verdict, pct, topics, extra history fields]; five to a workout.
 function history(list) {
   const S = { cards: {}, sessions: [] };
@@ -357,4 +357,49 @@ test("results rows: full detail when saved, worked out only when allowed, otherw
   assert.deepEqual([b.Date, b.Time, b["Case title"], b["Missed findings"], b["Partly right findings"], b["Over-called findings"], b["Next-step choice"], b["Correct next step"]],
     ["2026-12-01", "", "", "Ventricular fibrillation (critical); others not recorded", "Not recorded", "name of M1", "Not recorded", "Not recorded"]);
   assert.match(b.Record, /^Partial \(older/); assert.deepEqual([d["Missed findings"], d["Next-step choice"], d.Record], ["None", "", "Full (worked out from the pack)"]);
+});
+
+/* ---------- choosing what to practise (practice.js) ---------- */
+const seeded = seed => () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+const tried = (box, due, verdict = "pass", day = 0, at = 0) => ({ box, due, hist: [{ verdict, day, at }] });
+
+test("schedule: a case that's due moves on as before: 1, 3, 7, 21, 60 days; partial tomorrow; a miss today", () => {
+  let cd = { box: 0, due: null, hist: [] }, day = 0; const gaps = [];
+  for (let k = 0; k < 7; k++) { const was = cd.hist.length > 0; cd = { ...PR.next(cd, "pass", day, was), hist: [{ verdict: "pass", day }] }; gaps.push(cd.due - day); day = cd.due; }
+  assert.deepEqual(gaps, [1, 3, 7, 21, 60, 60, 60]);
+  assert.deepEqual(PR.next(tried(3, 5), "part", 5, true), { box: 1, due: 6 });
+  assert.deepEqual(PR.next(tried(3, 5), "fail", 5, true), { box: 0, due: 5 });
+  assert.deepEqual(PR.next(tried(0, 5, "fail"), "pass", 5, true), { box: 1, due: 6 }, "a miss put right the same day comes back tomorrow, no later");
+});
+
+test("schedule: practising before a case is due never pushes it further away, however often", () => {
+  for (let box = 0; box <= 5; box++) for (let wait = 1; wait <= 60; wait++) for (const v of ["pass", "part", "fail"]) {
+    const cd = tried(box, 10 + wait), n = PR.next(cd, v, 10, true);
+    assert.ok(n.due <= cd.due && n.box <= Math.max(cd.box, 1), `${v} box ${box} wait ${wait}`);
+    if (v === "pass") assert.deepEqual(n, { box, due: cd.due });
+    if (v === "fail") assert.equal(n.due, 10);
+  }
+  let cd = { box: 0, due: null, hist: [] }; // ten clean tries on the first day still come back tomorrow
+  for (let k = 0; k < 10; k++) cd = { ...PR.next(cd, "pass", 0, k > 0), hist: [{ verdict: "pass", day: 0 }] };
+  assert.deepEqual([cd.box, cd.due], [1, 1]);
+});
+
+test("picking: due first, then new, then the ones seen longest ago; only from the list, no repeats", () => {
+  const cards = { d1: tried(0, 3, "fail"), d2: tried(2, 4), e1: tried(1, 9, "pass", 4, 50), e2: tried(1, 6, "pass", 4, 90), e3: tried(4, 30, "pass", 1), other: tried(0, 0, "fail") };
+  const list = ["e1", "n1", "d2", "e2", "n2", "d1", "e3"], got = n => PR.pick(list, cards, 5, n, seeded(n)).sort();
+  assert.deepEqual(got(1), ["d1"]); assert.deepEqual(got(2), ["d1", "d2"]); assert.deepEqual(got(4), ["d1", "d2", "n1", "n2"]);
+  assert.deepEqual(got(5), ["d1", "d2", "e3", "n1", "n2"]); assert.deepEqual(got(6), ["d1", "d2", "e1", "e3", "n1", "n2"], "just seen (e2) comes last");
+  assert.deepEqual(got(20), [...list].sort()); assert.deepEqual(PR.pick([], cards, 5, 5, seeded(1)), []);
+  assert.deepEqual(PR.pick(["n1", "n1"], {}, 5, 5, seeded(1)), ["n1"]);
+  assert.deepEqual(PR.count(list, cards, 5), { n: 7, fresh: 2, due: 2, early: 3 });
+  // New cases aren't always the same ones, nor always in the same order.
+  const many = Array.from({ length: 12 }, (_, i) => "n" + i), seen = new Set(); for (let s = 0; s < 200; s++) PR.pick(many, {}, 0, 5, seeded(s * 7919)).forEach((u, i) => seen.add(u + i)); assert.equal(seen.size, 60);
+});
+
+test("failed means the latest try was a critical miss; a case counts under every topic it's scored on", () => {
+  const h = (...vs) => ({ hist: vs.map(verdict => ({ verdict })) });
+  assert.deepEqual([undefined, h(), h("fail"), h("pass", "fail"), h("fail", "part"), h("fail", "pass")].map(PR.failedLast), [false, false, true, true, false, false]);
+  const T = { a: "Ischaemia", b: "Bundles", m: "Axis" }, key = [{ id: "a", tier: "C" }, { id: "b", tier: "I" }, { id: "m", tier: "M" }];
+  assert.deepEqual(PR.topicsOf({ topic: null, key }, "Ischaemia", id => T[id]), ["Ischaemia", "Bundles"]);
+  assert.deepEqual(PR.topicsOf({ topic: "Normal and borderline", key }, "Normal and borderline", id => T[id]), ["Normal and borderline"]);
 });
