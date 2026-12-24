@@ -27,7 +27,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-weight:700;letter-spacing:-.01em;line-height:1.2}
-.num,.kpi b,.sc,.count,.pct,.tl b,.bar .v{font-variant-numeric:tabular-nums}
+.num,.kpi b,.sc,.count,.pct,.tl b,.sthd b{font-variant-numeric:tabular-nums}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:44px;border-radius:999px;border:1px solid var(--line2);background:transparent;padding:0 18px;cursor:pointer;font-weight:500;font-size:15px}
 button:hover{background:var(--hover)}
@@ -250,13 +250,26 @@ td.st{white-space:nowrap;font-weight:500}
 /* review */
 .grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
 @media(max-width:860px){.grid2{grid-template-columns:1fr}}
-.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 56px;gap:10px;align-items:center;padding:7px 0}
-.bar .trk{height:10px;border-radius:5px;background:var(--field);overflow:hidden}
-.bar .fill{height:100%;border-radius:5px}
-.bar .v{font-weight:500;text-align:right}
-@media(max-width:600px){.bar{grid-template-columns:minmax(0,120px) minmax(0,1fr) 48px}}
-#rvpacks .bar{grid-template-columns:minmax(0,190px) minmax(0,1fr) 96px}
-#rvpacks .bar .v{white-space:nowrap}
+.stcard h3{margin:0;font-size:19px}
+.stcard h3+p,.sttop+p{margin:2px 0 12px}
+.stgrid{margin:20px 0 32px;align-items:start}
+.sttop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px}
+.sttop select{min-height:40px;max-width:220px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink);padding:0 10px}
+.weak{margin:0 0 10px;padding:10px 14px;border-radius:8px;background:var(--field);font-size:15px}
+.stats{list-style:none;margin:0;padding:0}
+.stats li{padding:12px 0;border-top:1px solid var(--line)}
+.stats li:first-child{border-top:0;padding-top:4px}
+.stats p{margin:6px 0 0;line-height:1.45}
+.sthd{display:flex;justify-content:space-between;gap:12px;font-weight:500}
+.stats .trk{height:8px;margin-top:6px;border-radius:4px;background:var(--field);overflow:hidden}
+.stats .fill{height:100%;border-radius:4px}
+.imp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.imp .kpi p b{display:inline;font-size:inherit;font-weight:500;line-height:inherit}
+.imp .kpi p span{display:inline;font-size:inherit}
+.imp .kpi{background:var(--field);box-shadow:none;border:0}
+@media(max-width:600px){.imp{grid-template-columns:1fr}}
+.wkh{margin:0;font-size:19px}
+#rvxm{margin:0 0 6px}#rvxm:empty{display:none}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
 .kpi{background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:14px 18px}
 :root[data-theme=dark] .kpi{border:1px solid var(--line)}
@@ -450,6 +463,8 @@ td.st{white-space:nowrap;font-weight:500}
    <p>Critical miss: back next workout. Partial: back tomorrow. Clean case: back after 1, 3, 7, 21, then 60 days. New cases are weighted towards your weakest topics.</p>
    <h3 style="margin:18px 0 8px;font-size:19px">Calipers</h3>
    <p class="small">Press Calipers under an ECG to measure an interval, its rate, or a height. ECGs drawn from recordings are already to scale. For a scan, the app looks for one large square and asks you to confirm it before measuring; it remembers your answer for that picture on this device and in your backups. Measurements assume the paper speed shown (usually 25 mm/s) and are only as good as the scan.</p>
+   <h3 style="margin:18px 0 8px;font-size:19px">Review and results</h3>
+   <p class="small">Review compares your latest tries (up to 10) with the same number before them. It says you're improving or slipping only when the change is clearly bigger than the usual ups and downs in your scores, and says so when there are too few tries to tell. <b>Export results</b> saves a spreadsheet file (CSV) with one row per case attempt. It includes case titles and next-step wording from your packs, but never your personal notes.</p>
    <h3 style="margin:18px 0 8px;font-size:19px">Packs</h3>
    <p class="small">A pack is a file (<code>.ecgpack</code>) holding a set of cases from one source, with its answers, licence and attribution. You import packs from files; the app itself comes with none, and nothing you import leaves this browser. Each pack's sources and licence are listed on the Packs tab. Every pack uses the same findings list, adapted from Mason et al., AHA/ACCF/HRS ECG diagnostic statement list (<i>J Am Coll Cardiol</i> 2007;49:1128–35) with ECGainz extensions. Each case shows whether its answer is a draft or has been approved, and by whom. Your progress is stored only in this browser.</p>
   </div>
@@ -464,12 +479,13 @@ td.st{white-space:nowrap;font-weight:500}
 <script src="findings.js"></script>
 <script src="pack.js"></script>
 <script src="backup.js"></script>
+<script src="results.js"></script>
 <script src="grid.js"></script>
 <script src="calipers.js"></script>
 <script>
 {
 /* ECGainz v0.7: one app, content from packs the user imports (CONTEXT.md, docs/adr/). */
-const C = window.ECGCalipers, M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, CORE = window.ECGAINZ_FINDINGS;
+const C = window.ECGCalipers, M = window.ECGMatcher, P = window.ECGPack, B = window.ECGBackup, R = window.ECGResults, CORE = window.ECGAINZ_FINDINGS;
 const TOPIC_ORDER = ["Ischaemia and infarction", "Rhythm", "AV conduction", "Bundles and fascicles", "Axis, voltage and chambers", "Repolarisation and electrolytes", "Pacing", "Normal and borderline"];
 const PTS = { C: 10, I: 4, M: 1 }, DPTS = { critical: 10, high: 6, moderate: 3 }, OVERCALL = { C: 5, I: 4 };
 const INTERVALS = [0, 1, 3, 7, 21, 60], PER_WORKOUT = 5;
@@ -814,7 +830,7 @@ function renderDec(c) {
 function finishCase(c) {
   const r = W.cur; r.stage = "fb"; r.edited = !!c.edited; r.score = scoreCase(c, r.entered, r.answers);
   const sc = r.score, cd = card(c.uid);
-  cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), packVersion: c.pack.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id) });
+  cd.hist.push({ day: S.day, verdict: sc.verdict, pct: Math.round(sc.pct * 100), entered: r.entered, answers: r.answers, log: r.log, secs: Math.round((Date.now() - r.t0) / 1000), packVersion: c.pack.version, topics: sc.topics, fails: sc.fails, over: sc.overs.map(x => x.id), at: Date.now(), rec: R.detail(c, sc, r.entered, caseTopic(c), stmt) });
   schedule(c.uid, sc.verdict); W.res.push({ uid: c.uid, verdict: sc.verdict, pct: sc.pct, sc, entered: [...r.entered], answers: { ...r.answers }, secs: cd.hist[cd.hist.length - 1].secs, due: cd.due }); logSession();
   renderWorkout(); cue(sc.verdict);
 }
@@ -907,36 +923,84 @@ function sticker(streak = 0, big = false) {
     <path d="M21 33h5l2-2 2 2h1l1.5-9 2 15 1.5-6h7" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
     ${big ? `<span class="stx"><b>Clean sweep</b>${streak > 1 ? `<small>${streak} in a row</small>` : `<small>Every case clean</small>`}</span>` : ""}</span>`;
 }
-// Per pack: cases tried out of the pack's cases, and how many of those were clean on their latest attempt.
-function packStats() {
-  return Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title)).map(p => {
-    const tried = p.cases.map(c => S.cards[uidOf(p.id, c.id)]).filter(cd => cd && cd.hist.length);
-    return { p, n: p.cases.length, tried: tried.length, clean: tried.filter(cd => cd.hist[cd.hist.length - 1].verdict === "pass").length };
-  });
+/* ---------- results: the numbers behind Review, and the export (results.js) ---------- */
+let RVP = "", RVMSG = null; // Review's topic list: one pack's id, or "" for all; the last export's message
+const topicOfUid = uid => { const c = eff(uid); return c ? caseTopic(c) : null; }, tierOfId = id => FBY.get(id)?.tier || "M";
+// Older attempts were saved without their detail. It can be worked out again only if the case is still the one answered:
+// same pack version, not edited since, and scoring it again gives exactly the result that was saved.
+function rebuildDetail(a) {
+  const c = eff(a.uid), h = a.h;
+  if (!c || !h || c.edited || c.pack.own || h.packVersion !== c.pack.version || !a.entered) return null;
+  const sc = scoreCase(c, a.entered, a.answers), eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  if (sc.verdict !== h.verdict || Math.round(sc.pct * 100) !== h.pct || !eq(sc.topics, h.topics) || !eq(sc.fails, h.fails) || !eq(sc.overs.map(x => x.id), h.over)) return null;
+  return R.detail(c, sc, a.entered, caseTopic(c), stmt);
+}
+async function exportResults() {
+  const list = R.attempts(S), name = `ECGainz results ${R.ymd(Date.now())}.csv`;
+  const label = uid => { const c = eff(uid), p = PACKS[R.packOf(uid)]; return c ? { title: c.title, pack: c.pack.title, topic: caseTopic(c) } : p ? { pack: p.title } : null; };
+  await download(name, new TextEncoder().encode(R.csv(R.rows(list, { rebuild: rebuildDetail, label, stmt }))), "text/csv;charset=utf-8");
+  RVMSG = `${name}: ${plural(list.length, "case attempt")}.`; if ($("rvx")) $("rvxm").textContent = RVMSG;
+}
+const barCol = p => p >= .8 ? "var(--ok)" : p >= .5 ? "var(--part)" : "var(--red)", pc = p => Math.round(p * 100) + "%";
+// The change since the tries before, in words. was(x) says what it was.
+function trendText(x, was) {
+  if (x.trend == null) return `<span class="muted">Too early to compare: needs ${R.MIN_COMPARE} tries</span>`;
+  return { up: `<b class="s-ok">▲ Improving</b>`, down: `<b class="s-miss">▼ Slipping</b>`, same: `<b class="s-neu">No clear change</b>` }[x.trend] + `<span class="muted">, was ${was(x)}</span>`;
+}
+function statRow(name, x, was, extra) {
+  const enough = x.n >= R.MIN_SCORE;
+  return `<li><div class="sthd"><span>${esc(name)}</span><b class="num">${enough ? pc(x.now) : "–"}</b></div>
+    <div class="trk" aria-hidden="true">${enough ? `<div class="fill" style="width:${Math.max(2, x.now * 100)}%;background:${barCol(x.now)}"></div>` : ""}</div>
+    <p class="small">${enough ? trendText(x, was) : `<span class="muted">Too few tries to score</span>`}<span class="muted"> · ${extra}</span></p></li>`;
+}
+const triesText = x => x.nowN < x.n ? `last ${x.nowN} of ${x.n} tries` : plural(x.n, "try", "tries");
+function renderTopics(list) {
+  const rows = R.byTopic(RVP ? list.filter(a => a.packId === RVP) : list, topicOfUid, tierOfId), here = RVP ? CASES.filter(c => c.pack.id === RVP) : CASES;
+  const untried = TOPICS.filter(t => !rows.some(r => r.topic === t) && here.some(c => caseTopic(c) === t)), weak = R.weakest(rows);
+  $("rvtl").innerHTML = `${weak.length ? `<p class="weak"><b>Work on next:</b> ${weak.map(r => `${esc(r.topic)} (${pc(r.now)})`).join(", ")}</p>` : ""}
+   ${rows.length ? `<ul class="stats">${rows.map(r => statRow(r.topic, r, x => pc(x.before), `${triesText(r)}, ${plural(r.cases, "case")}${r.failed ? ` · </span><span class="s-miss">${r.failed} failed last time` : ""}`)).join("")}</ul>` : ""}
+   ${untried.length ? `<p class="small muted" style="margin:12px 0 0">Not tried yet: ${esc(untried.join(", "))}.</p>` : ""}${!rows.length && !untried.length ? `<p class="small muted">Import a pack to see topics.</p>` : ""}`;
+}
+function statsView(list) {
+  const o = R.overall(list), P0 = R.byPack(list), cl = x => `${x.beforeGot} of ${x.beforeN}`;
+  const packs = Object.values(PACKS).sort((a, b) => a.title.localeCompare(b.title)), gone = [...P0.values()].filter(x => !PACKS[x.packId]);
+  if (RVP && !P0.has(RVP)) RVP = "";
+  const names = [...packs.filter(p => P0.has(p.id)).map(p => [p.id, p.title]), ...gone.map(x => [x.packId, x.title || x.packId])];
+  const imp = (label, x, note) => `<div class="kpi"><span>${label}</span><b>${x.nowGot}<small>/${x.nowN} clean</small></b><p class="small" style="margin:4px 0 0">${trendText(x, cl)}</p><p class="small muted" style="margin:2px 0 0">${note(x)}</p></div>`;
+  return `<section class="card stcard" id="rvimp"><h3>Are you improving?</h3><p class="small muted">Your latest tries (up to ${R.WINDOW}) against the same number before them.</p>
+    <div class="imp">${imp("All cases", o.all, triesText)}${imp("First time seeing a case", o.first, x => `${x.nowN < x.n ? `last ${x.nowN} of ` : ""}${plural(x.n, "new case")}. The fairer test, as repeats get easier.`)}</div></section>
+   <div class="grid2 stgrid"><section class="card stcard" id="rvtopics"><div class="sttop"><h3>Topics</h3>${names.length > 1 ? `<label class="small"><span class="sr">Show topics for</span><select id="rvps"><option value="">All packs</option>${names.map(([id, t]) => `<option value="${esc(id)}" ${RVP === id ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>` : ""}</div>
+     <p class="small muted">Share of points earned, weakest first. Wrong extra findings take points off.</p><div id="rvtl" aria-live="polite"></div></section>
+   <section class="card stcard" id="rvpacks"><h3>Packs</h3><p class="small muted">Share of recent tries that were clean.</p>
+     <ul class="stats">${packs.map(p => { const x = P0.get(p.id), n = p.cases.length;
+       if (!x) return `<li><div class="sthd"><span>${esc(p.title)}</span><b>–</b></div><p class="small muted">None of ${plural(n, "case")} tried yet</p></li>`;
+       const cds = p.cases.map(c => S.cards[uidOf(p.id, c.id)]).filter(cd => cd && cd.hist.length);
+       return statRow(p.title, x, cl, `${triesText(x)}<br>${cds.length} of ${plural(n, "case")} tried, ${cds.filter(cd => cd.hist[cd.hist.length - 1].verdict === "pass").length} clean last time`); }).join("")}
+      ${gone.map(x => statRow(x.title || x.packId, x, cl, `${triesText(x)}<br>Pack no longer on this device`)).join("")}</ul></section></div>`;
 }
 function renderReview() {
   const V = $("v-review"), list = S.sessions;
   if (RV != null && list[RV]) return renderSession(RV);
   RV = null;
-  const FX = fixedMap(), all = list.flatMap(ss => ss.results), T = topicMastery();
+  const FX = fixedMap(), all = list.flatMap(ss => ss.results), tries = R.attempts(S);
   const everFailed = new Set(all.filter(x => x.verdict === "fail").map(x => x.uid)).size, fixedN = everFailed - FX.open;
-  const col = p => p >= .8 ? "var(--ok)" : p >= .5 ? "var(--part)" : "var(--red)";
   const groups = []; [...list.keys()].reverse().forEach(i => { const m = fmtMonth(list[i]); if (!groups.length || groups[groups.length - 1][0] !== m) groups.push([m, []]); groups[groups.length - 1][1].push(i); });
-  const PS = packStats();
-  V.innerHTML = `<h2 class="h2">Review</h2><p class="lead">${list.length ? "Every workout you've done, across all your packs. Tap one to see its cases again." : "Your workouts will appear here once you finish one."}</p>
+  V.innerHTML = `<div class="shead"><h2 class="h2">Review</h2>${tries.length ? `<button id="rvx">Export results</button>` : ""}</div>
+  <p class="small muted" id="rvxm" role="status">${esc(RVMSG || "")}</p><p class="lead">${tries.length ? "Where you're strong, where you're weak, and every workout you've done." : "Your workouts will appear here once you finish one."}</p>
   ${sweepStreak() > 1 ? `<p class="streak">${sticker()}<span><b>${sweepStreak()} clean sweeps in a row.</b> Keep the streak going.</span></p>` : ""}
   <div class="kpis"><div class="kpi"><b>${list.length}</b><span>workouts</span></div><div class="kpi"><b>${all.filter(x => x.verdict === "pass").length}<small>/${all.length}</small></b><span>clean cases</span></div><div class="kpi"><b>${fixedN}<small>/${everFailed}</small></b><span>critical misses fixed</span></div></div>
+  ${tries.length ? statsView(tries) : ""}
+  ${list.length ? `<h3 class="wkh">Workouts</h3><p class="small muted" style="margin:0">Tap one to see its cases again.</p>` : ""}
   ${groups.map(([m, idx]) => `<h3 class="month">${esc(m)}</h3><ol class="hist">${idx.map(i => { const ss = list[i], st = sessStats(ss, FX.out[i]), [d1, d2] = fmtDay(ss);
     return `<li><button class="hrow" data-s="${i}"><span class="date"><small>${esc(d1)}</small><b>${esc(d2)}</b></span>
       <span class="mid"><span class="wt">Workout ${ss.wk} <span class="mins">${st.mins} min${stopped(ss) ? `, ${stopped(ss)}` : ""}</span></span>${miniStrip(ss.results.map(x => x.verdict), FX.out[i])}</span>
       <span class="tally${st.clean === st.n ? " sweep" : ""}">${st.clean === st.n ? sticker() : ""}<span class="tl"><b>${st.clean}<small>/${st.n}</small></b><span>clean</span></span></span>
       <svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      ${notes(st) ? `<span class="notes">${notes(st)}</span>` : ""}</button></li>`; }).join("")}</ol>`).join("")}
-  <div class="grid2" style="margin-top:28px">
-  <div class="card"><h3 style="margin:0 0 6px;font-size:19px">Topics</h3><p class="small muted" style="margin:0 0 10px">Accuracy over each case's last three attempts, weighted by tier, across all packs.</p>
-   ${TOPICS.map(t => { const [g, m] = T[t] || [0, 0], p = m ? g / m : null; return `<div class="bar"><span>${esc(t)}</span><div class="trk">${p === null ? "" : `<div class="fill" style="width:${Math.max(3, p * 100)}%;background:${col(p)}"></div>`}</div><span class="v">${p === null ? `<span class="small muted">–</span>` : Math.round(p * 100) + "%"}</span></div>`; }).join("") || `<p class="small muted">Import a pack to see topics.</p>`}</div>
-  <div class="card" id="rvpacks"><h3 style="margin:0 0 6px;font-size:19px">Packs</h3><p class="small muted" style="margin:0 0 10px">Cases tried in each pack, and how many were clean last time.</p>
-   ${PS.map(x => `<div class="bar"><span>${esc(x.p.title)}</span><div class="trk">${x.tried ? `<div class="fill" style="width:${Math.max(3, x.clean / x.n * 100)}%;background:var(--ok)"></div>` : ""}</div><span class="v small">${x.clean}/${x.tried} <span class="muted">of ${x.n}</span></span></div>`).join("") || `<p class="small muted">No packs yet.</p>`}</div></div>`;
+      ${notes(st) ? `<span class="notes">${notes(st)}</span>` : ""}</button></li>`; }).join("")}</ol>`).join("")}`;
+  if (tries.length) {
+    renderTopics(tries); $("rvx").onclick = exportResults;
+    if ($("rvps")) $("rvps").onchange = e => { RVP = e.target.value; renderTopics(tries); };
+  }
   V.querySelectorAll(".hrow").forEach(b => b.onclick = () => { RV = +b.dataset.s; renderReview(); scrollTo({ top: 0 }); });
 }
 function renderSession(i, V = $("v-review"), done = false) {
@@ -1529,7 +1593,7 @@ function renderPacks() {
 function show(v) {
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.v === v)));
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + v);
-  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); } if (v === "keys") renderKeys(); if (v === "make") renderMake();
+  if (v === "workout") renderWorkout(); if (v === "review") { RV = null; RVMSG = null; renderReview(); } if (v === "packs") { PKRM = null; renderPacks(); } if (v === "keys") renderKeys(); if (v === "make") renderMake();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.v !== "packs") { PKMSG = null; BKMSG = null; BKPEND = null; NP = null; CLR = null; CLMSG = null; } show(b.dataset.v); });
 

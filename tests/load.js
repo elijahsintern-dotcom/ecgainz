@@ -5,4 +5,5 @@ const FINDINGS = require(path.join(ROOT, "findings.js"));
 const M = require(path.join(ROOT, "matcher.js"));
 const P = require(path.join(ROOT, "pack.js"));
 const fflate = require(path.join(ROOT, "fflate.min.js"));
-module.exports = { FINDINGS, M, P, fflate, ROOT };
+const R = require(path.join(ROOT, "results.js"));
+module.exports = { FINDINGS, M, P, R, fflate, ROOT };
