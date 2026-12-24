@@ -56,7 +56,8 @@ self.addEventListener("fetch", e => {
   let name = q.url.slice(HERE.length).replace(/[?#].*$/, "");
   if (name === "" && q.mode === "navigate") name = "index.html";
   if (!Object.hasOwn(FILES, name)) return;
-  e.respondWith(caches.open(CACHE).then(c => c.match(keyFor(name))).catch(() => null).then(r => r || fetch(q)));
+  // caches.match, not caches.open: opening would bring back an empty copy just after offline use is switched off.
+  e.respondWith(caches.match(keyFor(name), { cacheName: CACHE }).catch(() => null).then(r => r || fetch(q)));
 });
 
 // The page asks for the new version to take over. That only happens when no other ECGainz tab is open, so two versions
