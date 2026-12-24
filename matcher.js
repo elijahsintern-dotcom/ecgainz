@@ -245,8 +245,8 @@
     if (m.status === "ACCEPT") return { ids: [m.id] };
     const toks = normalise(text), names = Object.keys(JOINED);
     for (const [i, t] of toks.entries()) {
-      const name = names.find(n => n === t) || (t.length > 7 && names.find(n => dl(t, n) < 2));
-      if (!name) continue;
+      const near = names.includes(t) ? [t] : t.length > 7 ? names.filter(n => dl(t, n) < 2) : [], name = near[0];
+      if (near.length !== 1) continue; // not one of these, or a typo that could be two of them
       const ms = JOINED[name].map(w => match(idx, [...toks.slice(0, i), w, ...toks.slice(i + 1)].join(" ")));
       if (ms.every(x => x.status === "ACCEPT")) return { ids: ms.map(x => x.id) };
     }
@@ -276,10 +276,11 @@
   function matchList(idx, input) {
     const whole = match(idx, input), one = whole.status === "ACCEPT" ? whole.id : null;
     if ((one && one !== "X16" && one !== "M20") || words(input).some(t => NEGATED.has(t))) return null;
+    if (one === "X16") { const side = normalise(input).find(t => t === "anterior" || t === "posterior"); return side ? { ids: ["M106", side === "anterior" ? "M101" : "M102"] } : null; }
     const parts = String(input).split(/[,;+&\n]|\s\/\s|\b(?:and|with|plus)\b/i).map(s => s.trim()).filter(Boolean);
     if (parts.length < 2) { const r = one ? { ids: [] } : readOne(idx, input); return r.ids && r.ids.length > 1 ? r : null; }
     const rs = shareWords(parts).map(s => readOne(idx, s)), bad = rs.findIndex(r => !r.ids), ids = [...new Set(rs.flatMap(r => r.ids || []))];
-    if (one) return bad < 0 && (one === "X16" || ids.includes("M1")) ? { ids } : null;
+    if (one) return bad < 0 && ids.includes("M1") ? { ids } : null;
     if (bad < 0) return { ids };
     return ids.length ? { hint: `Nothing added: "${parts[bad]}" wasn't recognised. ${rs[bad].hint || "Check the spelling, or enter the findings one at a time."}` } : null;
   }

@@ -234,7 +234,7 @@ test("matcher: several findings in one line are each read, or none are", () => {
   assert.deepEqual(ids("sinus rhythm, LBBB"), ["M104", "M20"]);
   assert.deepEqual(ids("AF with LBBB"), ["M104", "M50"]);
   assert.deepEqual(ids("RBBB, LAFB and first degree AV block"), ["M101", "M106", "M82"]);
-  assert.deepEqual(ids("RBBB + LAFB"), ["M101", "M106"]);
+  assert.deepEqual(ids("RBBB + LAFB"), ["M101", "M106"]); assert.deepEqual(ids("RBBB LPFB"), ["M102", "M106"]); assert.equal(ids("bifascicular block"), null);
   assert.deepEqual(ids("normal ECG, sinus rhythm"), ["M1", "M20"]);
   for (const t of ["LBBB", "flutter with 2:1 block", "LVH with strain", "AF with RVR", "ST elevation in II, III and aVF", "no AF, LBBB", "LBBB, no AF", "sinus rhythm without LBBB", "diffuse ST elevation with ST depression in aVR", "anterior and lateral ST depression", "anterolateral T wave inversion"]) assert.equal(ids(t), null, t);
   assert.match(M.matchList(IDX, "LBBB, blah").hint, /"blah" wasn't recognised/);
@@ -248,7 +248,7 @@ test("matcher: one word or phrase for two infarcts is read as both, with the sam
   assert.equal(ids("acute anterior and old inferior MI"), "M161,X01"); assert.equal(ids("inferoposterolateral STEMI"), "X04,X05,X06");
   assert.equal(ids("RBBB, old anterior and lateral MI"), "M106,M160,M163");
   assert.equal(M.match(IDX, "anterolateral STEMI").id, "X08"); // has its own finding, so it stays one
-  for (const t of ["anterolateral", "anterior and lateral", "no anterolateral MI", "anterolateral ST depression", "anterolateral ischaemia", "old anterior and inferior STEMI"]) assert.equal(ids(t), null, t);
+  for (const t of ["anterolateral", "interolateral MI", "anterior and lateral", "no anterolateral MI", "anterolateral ST depression", "anterolateral ischaemia", "old anterior and inferior STEMI"]) assert.equal(ids(t), null, t);
 });
 
 const X = require("../combos.js");
